@@ -1,0 +1,29 @@
+{
+  "name": "ai-business-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-tenant AI Business Assistant SaaS for FMCG Distributors",
+  "author": "Antigravity Engineering",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "pnpm --filter \"@ai-assistant/*\" --parallel dev",
+    "dev:web": "pnpm --filter @ai-assistant/web dev",
+    "dev:api": "pnpm --filter @ai-assistant/api dev",
+    "build": "pnpm --filter @ai-assistant/shared build && pnpm --filter @ai-assistant/api build && pnpm --filter @ai-assistant/web build",
+    "build:shared": "pnpm --filter @ai-assistant/shared build",
+    "build:api": "pnpm --filter @ai-assistant/api build",
+    "build:web": "pnpm --filter @ai-assistant/web build",
+    "check-types": "pnpm --recursive check-types",
+    "lint": "pnpm --recursive --if-present lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md}\""
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

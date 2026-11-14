@@ -1,0 +1,197 @@
+// Prisma Schema for AI Business Assistant (Multi-Tenant SaaS)
+// Database: Supabase PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// -----------------------------------------------------------------------------
+// Core Multi-Tenancy Models
+// -----------------------------------------------------------------------------
+
+enum TenantStatus {
+  PENDING_SETUP
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum SubscriptionPlan {
+  TRIAL
+  STARTER
+  GROWTH
+  ENTERPRISE
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ORG_ADMIN
+  OPERATIONS_MANAGER
+  SALES_REP
+  FINANCE
+  RETAILER
+}
+
+model Tenant {
+  id        String       @id @default(uuid())
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(ACTIVE)
+  plan      SubscriptionPlan @default(TRIAL)
+  currency  String       @default("USD")
+  timezone  String       @default("UTC")
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  users     User[]
+  products  Product[]
+  retailers Retailer[]
+  orders    Order[]
+
+  @@map("tenants")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  fullName  String
+  phone     String?
+  role      UserRole @default(SALES_REP)
+  isActive  Boolean  @default(true)
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+// -----------------------------------------------------------------------------
+// FMCG Distributor Domain Models
+// -----------------------------------------------------------------------------
+
+model Product {
+  id                String      @id @default(uuid())
+  tenantId          String
+  tenant            Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sku               String
+  barcode           String?
+  name              String
+  category          String
+  brand             String
+  unitOfMeasure     String      @default("CASE") // CASE, CARTON, PALLET, UNIT
+  packSize          Int         @default(1)
+  costPrice         Decimal     @db.Decimal(10, 2)
+  wholesalePrice    Decimal     @db.Decimal(10, 2)
+  mrp               Decimal     @db.Decimal(10, 2)
+  stockQuantity     Int         @default(0)
+  lowStockThreshold Int         @default(10)
+  isActive          Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  orderItems        OrderItem[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, category])
+  @@index([tenantId, brand])
+  @@map("products")
+}
+
+model Retailer {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code               String
+  storeName          String
+  ownerName          String
+  phone              String
+  email              String?
+  whatsappNumber     String?
+  address            String
+  city               String
+  postalCode         String
+  creditLimit        Decimal  @default(0) @db.Decimal(12, 2)
+  outstandingBalance Decimal  @default(0) @db.Decimal(12, 2)
+  paymentTermsDays   Int      @default(14)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  orders             Order[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, city])
+  @@map("retailers")
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  CONFIRMED
+  PROCESSING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+}
+
+enum ChannelType {
+  WHATSAPP
+  WEB_PORTAL
+  VOICE
+}
+
+model Order {
+  id            String        @id @default(uuid())
+  tenantId      String
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderNumber   String
+  retailerId    String
+  retailer      Retailer      @relation(fields: [retailerId], references: [id], onDelete: Restrict)
+  status        OrderStatus   @default(PENDING_APPROVAL)
+  paymentStatus PaymentStatus @default(PENDING)
+  subtotal      Decimal       @db.Decimal(12, 2)
+  taxAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  totalAmount   Decimal       @db.Decimal(12, 2)
+  channel       ChannelType   @default(WEB_PORTAL)
+  aiAssisted    Boolean       @default(false)
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  items         OrderItem[]
+
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId, status])
+  @@index([tenantId, retailerId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id            String   @id @default(uuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantityCases Int
+  unitPrice     Decimal  @db.Decimal(10, 2)
+  lineTotal     Decimal  @db.Decimal(12, 2)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}

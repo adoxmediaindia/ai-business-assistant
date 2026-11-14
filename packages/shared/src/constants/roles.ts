@@ -1,0 +1,57 @@
+export const USER_ROLES = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  ORG_ADMIN: 'ORG_ADMIN',
+  OPERATIONS_MANAGER: 'OPERATIONS_MANAGER',
+  SALES_REP: 'SALES_REP',
+  FINANCE: 'FINANCE',
+  RETAILER: 'RETAILER',
+} as const;
+
+export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
+
+export const TENANT_STATUSES = {
+  PENDING_SETUP: 'PENDING_SETUP',
+  ACTIVE: 'ACTIVE',
+  SUSPENDED: 'SUSPENDED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export type TenantStatus = (typeof TENANT_STATUSES)[keyof typeof TENANT_STATUSES];
+
+export const SUBSCRIPTION_PLANS = {
+  TRIAL: 'TRIAL',
+  STARTER: 'STARTER',
+  GROWTH: 'GROWTH',
+  ENTERPRISE: 'ENTERPRISE',
+} as const;
+
+export type SubscriptionPlan = (typeof SUBSCRIPTION_PLANS)[keyof typeof SUBSCRIPTION_PLANS];
+
+export const FMCG_ORDER_STATUSES = {
+  DRAFT: 'DRAFT',
+  PENDING_APPROVAL: 'PENDING_APPROVAL',
+  CONFIRMED: 'CONFIRMED',
+  PROCESSING: 'PROCESSING',
+  OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+  DELIVERED: 'DELIVERED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type FMCGOrderStatus = (typeof FMCG_ORDER_STATUSES)[keyof typeof FMCG_ORDER_STATUSES];
+
+export const PAYMENT_STATUSES = {
+  PENDING: 'PENDING',
+  PARTIALLY_PAID: 'PARTIALLY_PAID',
+  PAID: 'PAID',
+  OVERDUE: 'OVERDUE',
+} as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[keyof typeof PAYMENT_STATUSES];
+
+export const AI_CHANNEL_TYPES = {
+  WHATSAPP: 'WHATSAPP',
+  WEB_PORTAL: 'WEB_PORTAL',
+  VOICE: 'VOICE',
+} as const;
+
+export type AIChannelType = (typeof AI_CHANNEL_TYPES)[keyof typeof AI_CHANNEL_TYPES];
