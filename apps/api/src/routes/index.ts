@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import { healthRouter } from './health.js';
+import { authRouter } from './auth.js';
+import { tenantsRouter } from './tenants.js';
+import { fmcgRouter } from './fmcg.js';
 
 export const apiRouter = Router();
 
@@ -9,26 +12,8 @@ apiRouter.use(healthRouter);
 // API v1 routes prefix
 const v1Router = Router();
 v1Router.use(healthRouter);
-
-// FMCG placeholder info endpoint
-v1Router.get('/fmcg/status', (req, res) => {
-  res.json({
-    success: true,
-    data: {
-      niche: 'FMCG Distributor',
-      capabilities: [
-        'Automated Order Intake (WhatsApp/Web)',
-        'Inventory & Stock Out Alerts',
-        'Retailer Credit Limit Enforcement',
-        'Sales Representative Beat Routing',
-        'AI Assisted Re-ordering',
-      ],
-      tenantContextActive: Boolean(req.tenantContext),
-    },
-    meta: {
-      timestamp: new Date().toISOString(),
-    },
-  });
-});
+v1Router.use('/auth', authRouter);
+v1Router.use('/tenants', tenantsRouter);
+v1Router.use('/fmcg', fmcgRouter);
 
 apiRouter.use('/api/v1', v1Router);

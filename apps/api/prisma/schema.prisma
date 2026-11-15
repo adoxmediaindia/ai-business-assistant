@@ -12,8 +12,31 @@ datasource db {
 }
 
 // -----------------------------------------------------------------------------
-// Core Multi-Tenancy Models
+// Core Role & Multi-Tenancy Enums
 // -----------------------------------------------------------------------------
+
+enum PlatformRole {
+  SUPER_ADMIN
+  DEMO_OPERATOR
+}
+
+enum TenantRole {
+  BUSINESS_OWNER
+  BUSINESS_STAFF
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
 
 enum TenantStatus {
   PENDING_SETUP
@@ -29,52 +52,113 @@ enum SubscriptionPlan {
   ENTERPRISE
 }
 
-enum UserRole {
-  SUPER_ADMIN
-  ORG_ADMIN
-  OPERATIONS_MANAGER
-  SALES_REP
-  FINANCE
-  RETAILER
-}
+// -----------------------------------------------------------------------------
+// Core Identity & Tenant Models
+// -----------------------------------------------------------------------------
 
 model Tenant {
-  id        String       @id @default(uuid())
+  id        String           @id @default(uuid())
   name      String
-  slug      String       @unique
-  status    TenantStatus @default(ACTIVE)
+  slug      String           @unique
+  status    TenantStatus     @default(ACTIVE)
   plan      SubscriptionPlan @default(TRIAL)
-  currency  String       @default("USD")
-  timezone  String       @default("UTC")
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  currency  String           @default("USD")
+  timezone  String           @default("UTC")
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 
-  users     User[]
-  products  Product[]
-  retailers Retailer[]
-  orders    Order[]
+  memberships TenantMembership[]
+  invitations Invitation[]
+  auditLogs   AuditLog[]
+  products    Product[]
+  retailers   Retailer[]
+  orders      Order[]
 
+  @@index([status])
   @@map("tenants")
 }
 
 model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  fullName  String
-  phone     String?
-  role      UserRole @default(SALES_REP)
-  isActive  Boolean  @default(true)
-  tenantId  String
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String        @id @default(uuid()) // Corresponds 1:1 to Supabase Auth User ID (sub)
+  email        String        @unique
+  fullName     String
+  phone        String?
+  avatarUrl    String?
+  isActive     Boolean       @default(true)
+  platformRole PlatformRole? // Null for standard business users; SUPER_ADMIN or DEMO_OPERATOR for platform users
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
-  @@index([tenantId])
+  memberships     TenantMembership[]
+  invitationsSent Invitation[]       @relation("InvitedByUser")
+  auditLogs       AuditLog[]
+
+  @@index([email])
+  @@index([platformRole])
   @@map("users")
 }
 
+model TenantMembership {
+  id        String           @id @default(uuid())
+  tenantId  String
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      TenantRole       @default(BUSINESS_STAFF)
+  status    MembershipStatus @default(ACTIVE)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@index([tenantId, role])
+  @@map("tenant_memberships")
+}
+
+model Invitation {
+  id          String           @id @default(uuid())
+  tenantId    String
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email       String
+  role        TenantRole       @default(BUSINESS_STAFF)
+  token       String           @unique
+  invitedById String
+  invitedBy   User             @relation("InvitedByUser", fields: [invitedById], references: [id], onDelete: Restrict)
+  status      InvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([tenantId])
+  @@index([email])
+  @@index([token])
+  @@map("invitations")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String?
+  tenant     Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String   // e.g. TENANT_PROVISIONED, MEMBER_INVITED, ROLE_CHANGED, LOGIN, etc.
+  entityType String   // e.g. Tenant, TenantMembership, User, Order
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
 // -----------------------------------------------------------------------------
-// FMCG Distributor Domain Models
+// FMCG Distributor Domain Models (Tenant-Scoped)
 // -----------------------------------------------------------------------------
 
 model Product {

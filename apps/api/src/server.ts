@@ -3,7 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { env } from './config/env.js';
-import { tenantContextMiddleware } from './middleware/tenantContext.js';
+import { optionalTenantContextMiddleware } from './middleware/tenantContext.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiRouter } from './routes/index.js';
 
@@ -32,8 +32,8 @@ export function createServer(): Express {
     app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
   }
 
-  // Tenant Isolation Middleware
-  app.use(tenantContextMiddleware);
+  // Optional Tenant Context Middleware (non-blocking for root router)
+  app.use(optionalTenantContextMiddleware);
 
   // Mount API Routers
   app.use('/', apiRouter);

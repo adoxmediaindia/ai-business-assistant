@@ -1,4 +1,4 @@
-import { TenantStatus, SubscriptionPlan } from '../constants/roles.js';
+import { TenantStatus, SubscriptionPlan, TenantRole, PlatformRole } from '../constants/roles.js';
 
 export interface TenantSettings {
   currency: string;
@@ -16,7 +16,9 @@ export interface Tenant {
   slug: string;
   status: TenantStatus;
   plan: SubscriptionPlan;
-  settings: TenantSettings;
+  currency?: string;
+  timezone?: string;
+  settings?: TenantSettings;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -24,6 +26,8 @@ export interface Tenant {
 export interface TenantContext {
   tenantId: string;
   userId: string;
-  role: string;
-  permissions?: string[];
+  role: TenantRole | string;
+  platformRole?: PlatformRole | null;
+  membershipId?: string;
+  permissions: string[];
 }

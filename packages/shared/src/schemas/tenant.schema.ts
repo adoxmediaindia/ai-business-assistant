@@ -22,9 +22,16 @@ export const CreateTenantSchema = z.object({
   settings: TenantSettingsSchema.optional(),
 });
 
+export const ProvisionTenantSchema = CreateTenantSchema.extend({
+  ownerEmail: z.string().email('Owner email is required'),
+  ownerName: z.string().min(2, 'Owner full name is required').max(100),
+  isDemo: z.boolean().default(false),
+});
+
 export const UpdateTenantSchema = CreateTenantSchema.partial().extend({
   status: z.nativeEnum(TENANT_STATUSES).optional(),
 });
 
 export type CreateTenantInput = z.infer<typeof CreateTenantSchema>;
+export type ProvisionTenantInput = z.infer<typeof ProvisionTenantSchema>;
 export type UpdateTenantInput = z.infer<typeof UpdateTenantSchema>;

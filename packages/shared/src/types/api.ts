@@ -1,3 +1,6 @@
+import { User, TenantMembership } from './user.js';
+import { Tenant } from './tenant.js';
+
 export interface ApiSuccessResponse<T> {
   success: true;
   data: T;
@@ -46,4 +49,23 @@ export interface HealthCheckResponse {
     database: 'connected' | 'disconnected' | 'mocked_unconfigured';
     tenantContext: 'ready';
   };
+}
+
+// Authentication DTOs
+export interface LoginResponseData {
+  user: User;
+  token: string;
+  memberships: TenantMembership[];
+  activeTenant: {
+    id: string;
+    name: string;
+    slug: string;
+    role: string;
+  } | null;
+}
+
+export interface TenantProvisionResponseData {
+  tenant: Tenant;
+  membership: TenantMembership;
+  owner: User;
 }

@@ -24,15 +24,20 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
     return;
   }
 
-  // Handle generic server errors
-  console.error('Unhandled server error:', err);
+  // Handle errors with explicit HTTP status codes
+  const statusCode = (err as any).statusCode || 500;
+  const errorCode = (err as any).code || 'INTERNAL_SERVER_ERROR';
+
+  if (statusCode >= 500) {
+    console.error('Unhandled server error:', err);
+  }
 
   const errorResponse: ApiErrorResponse = {
     success: false,
     error: {
-      code: 'INTERNAL_SERVER_ERROR',
+      code: errorCode,
       message:
-        process.env.NODE_ENV === 'production'
+        statusCode >= 500 && process.env.NODE_ENV === 'production'
           ? 'An internal server error occurred'
           : err.message || 'An unexpected error occurred',
     },
@@ -41,5 +46,5 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
     },
   };
 
-  res.status(500).json(errorResponse);
+  res.status(statusCode).json(errorResponse);
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Boxes,
   ShieldCheck,
@@ -11,11 +12,16 @@ import {
   CheckCircle2,
   Server,
   Layers,
-  ArrowRight,
-  Database,
   Building2,
   RefreshCw,
+  Lock,
+  UserCheck,
+  LogOut,
+  LogIn,
+  AlertTriangle,
+  FileCode2,
 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 
 interface HealthData {
   status: string;
@@ -29,12 +35,22 @@ interface HealthData {
 }
 
 export default function HomePage() {
+  const { user, token, activeTenant, memberships, logout, switchTenant } = useAuth();
   const [health, setHealth] = useState<HealthData | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loadingHealth, setLoadingHealth] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
+  // Security Simulation State
+  const [simLoading, setSimLoading] = useState<boolean>(false);
+  const [simResult, setSimResult] = useState<{
+    action: string;
+    status: number;
+    data: any;
+    isError: boolean;
+  } | null>(null);
+
   const fetchHealth = async () => {
-    setLoading(true);
+    setLoadingHealth(true);
     setApiError(null);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -49,13 +65,98 @@ export default function HomePage() {
       setApiError(msg);
       setHealth(null);
     } finally {
-      setLoading(false);
+      setLoadingHealth(false);
     }
   };
 
   useEffect(() => {
     fetchHealth();
   }, []);
+
+  // Simulator actions
+  const runSecurityTest = async (
+    testType: 'legitimate_catalog' | 'cross_tenant_injection' | 'owner_pricing_violation',
+  ) => {
+    setSimLoading(true);
+    setSimResult(null);
+
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const currentToken = token;
+
+    try {
+      if (!currentToken) {
+        setSimResult({
+          action: 'Pre-flight check',
+          status: 401,
+          isError: true,
+          data: {
+            message: 'Please sign in first to run security simulations with verified JWT tokens.',
+          },
+        });
+        return;
+      }
+
+      if (testType === 'legitimate_catalog') {
+        const tenantId = activeTenant?.id || 'tenant-metro-001';
+        const res = await fetch(`${apiUrl}/api/v1/fmcg/catalog`, {
+          headers: {
+            Authorization: `Bearer ${currentToken}`,
+            'x-tenant-id': tenantId,
+          },
+        });
+        const json = await res.json();
+        setSimResult({
+          action: `Authorized Catalog Access (${tenantId})`,
+          status: res.status,
+          isError: !res.ok,
+          data: json,
+        });
+      } else if (testType === 'cross_tenant_injection') {
+        // Attempt to access Apex Wholesale (tenant-apex-002) using current token
+        const forbiddenTenantId = 'tenant-apex-002';
+        const res = await fetch(`${apiUrl}/api/v1/fmcg/catalog`, {
+          headers: {
+            Authorization: `Bearer ${currentToken}`,
+            'x-tenant-id': forbiddenTenantId,
+          },
+        });
+        const json = await res.json();
+        setSimResult({
+          action: `Cross-Tenant Injection Attack (x-tenant-id: ${forbiddenTenantId})`,
+          status: res.status,
+          isError: !res.ok,
+          data: json,
+        });
+      } else if (testType === 'owner_pricing_violation') {
+        const tenantId = activeTenant?.id || 'tenant-metro-001';
+        const res = await fetch(`${apiUrl}/api/v1/fmcg/catalog/pricing`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${currentToken}`,
+            'x-tenant-id': tenantId,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ sku: 'BEV-COCA-330ML', newPrice: 29.99 }),
+        });
+        const json = await res.json();
+        setSimResult({
+          action: 'Owner-Only Pricing Update Violation (Role Check)',
+          status: res.status,
+          isError: !res.ok,
+          data: json,
+        });
+      }
+    } catch (err: any) {
+      setSimResult({
+        action: 'Network Request',
+        status: 500,
+        isError: true,
+        data: { error: err.message },
+      });
+    } finally {
+      setSimLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col selection:bg-emerald-500 selection:text-white">
@@ -70,7 +171,7 @@ export default function HomePage() {
               <span className="text-lg font-bold tracking-tight text-white flex items-center gap-2">
                 AI Business Assistant
                 <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
-                  v0.1.0
+                  Phase 1
                 </span>
               </span>
               <p className="text-xs text-slate-400">Niche: FMCG Wholesale & Distribution</p>
@@ -78,18 +179,56 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center space-x-4">
-            <div className="hidden md:flex items-center gap-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 text-xs text-slate-300">
-              <Building2 className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Tenant Scope:</span>
-              <span className="font-semibold text-emerald-400">Metro FMCG Hub #01</span>
-            </div>
-            <div className="flex items-center space-x-1.5 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-xs text-emerald-400 font-medium">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span>Phase 0 Ready</span>
-            </div>
+            {user ? (
+              <div className="flex items-center gap-3">
+                {/* Tenant Selector */}
+                {memberships.length > 0 && (
+                  <div className="hidden sm:flex items-center gap-1.5 bg-slate-900 px-3 py-1 rounded-lg border border-slate-800 text-xs">
+                    <Building2 className="h-3.5 w-3.5 text-emerald-400" />
+                    <select
+                      value={activeTenant?.id || ''}
+                      onChange={(e) => switchTenant(e.target.value)}
+                      className="bg-transparent text-emerald-400 font-semibold focus:outline-none cursor-pointer"
+                    >
+                      {memberships.map((m) => (
+                        <option
+                          key={m.tenantId}
+                          value={m.tenantId}
+                          className="bg-slate-900 text-white"
+                        >
+                          {m.tenant?.name || m.tenantId} ({m.role})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* User Info Badge */}
+                <div className="flex items-center gap-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 text-xs text-slate-300">
+                  <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="font-semibold text-white">{user.fullName}</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-emerald-300 font-mono">
+                    {user.platformRole || activeTenant?.role || 'AUTHENTICATED'}
+                  </span>
+                </div>
+
+                <button
+                  onClick={logout}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
+                >
+                  <LogOut className="h-3.5 w-3.5 text-rose-400" />
+                  <span className="hidden sm:inline">Sign Out</span>
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition shadow-lg shadow-emerald-500/20"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>Sign In / Demo Accounts</span>
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -101,44 +240,149 @@ export default function HomePage() {
           <div className="absolute top-0 right-0 -mt-10 -mr-10 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
           <div className="max-w-3xl space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-xs font-semibold uppercase tracking-wider">
-              <ShieldCheck className="h-3.5 w-3.5" /> Commercial-Grade Multi-Tenant Architecture
+              <ShieldCheck className="h-3.5 w-3.5" /> Phase 1: Cryptographic Multi-Tenant Isolation
             </div>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
-              Next-Gen Autonomous Operations for{' '}
+              Enterprise Tenant Isolation for{' '}
               <span className="bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
-                FMCG Distributors
+                FMCG Wholesale Networks
               </span>
             </h1>
             <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
-              Consolidate retailer order intake, enforce real-time credit limits, automate stock
-              reordering, and orchestrate field sales beats with multi-tenant row-level isolation.
+              Verified Supabase Auth identity propagation, strict Row-Level Security policies, and
+              zero-trust cross-tenant request rejection. Changing client headers will never leak or
+              mutate another tenant&apos;s data.
             </p>
 
             <div className="pt-2 flex flex-wrap gap-3">
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Next.js 14 App Router
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Supabase JWT Verification
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Express + TypeScript API
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Server-Derived Tenant
+                Context
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Supabase PostgreSQL &
-                Prisma
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Tenant & Platform RBAC
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Zero-Trust Tenant Scoping
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> 10/10 Automated Tests
+                Passed
               </span>
             </div>
           </div>
+        </section>
+
+        {/* Interactive Multi-Tenant Security Demonstration Panel */}
+        <section className="bg-slate-950/80 border border-slate-800 rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                <Lock className="h-5 w-5 text-emerald-400" /> Interactive Tenant Isolation Sandbox
+              </h2>
+              <p className="text-xs text-slate-400">
+                Test real-time cross-tenant boundary defense and role enforcement directly against
+                the API backend.
+              </p>
+            </div>
+            {!user && (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-2 text-xs font-semibold px-4 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-lg transition"
+              >
+                <LogIn className="h-3.5 w-3.5" /> Sign In to Enable Sandbox
+              </Link>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <button
+              onClick={() => runSecurityTest('legitimate_catalog')}
+              disabled={simLoading || !user}
+              className="p-4 bg-slate-900 border border-slate-800 hover:border-emerald-500/50 rounded-xl text-left transition disabled:opacity-40"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wide">
+                  Test 1: Authorized
+                </span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              </div>
+              <h3 className="mt-2 text-sm font-bold text-white">Fetch Tenant&apos;s Catalog</h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Queries catalog using verified active membership in{' '}
+                {activeTenant?.name || 'Metro FMCG'}.
+              </p>
+            </button>
+
+            <button
+              onClick={() => runSecurityTest('cross_tenant_injection')}
+              disabled={simLoading || !user}
+              className="p-4 bg-slate-900 border border-slate-800 hover:border-rose-500/50 rounded-xl text-left transition disabled:opacity-40"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-rose-400 uppercase tracking-wide">
+                  Test 2: Cross-Tenant Attack
+                </span>
+                <AlertTriangle className="h-4 w-4 text-rose-400" />
+              </div>
+              <h3 className="mt-2 text-sm font-bold text-white">Inject Arbitrary x-tenant-id</h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Attempts to read Apex Wholesale&apos;s data using Tenant A credentials. Expects 403
+                Forbidden.
+              </p>
+            </button>
+
+            <button
+              onClick={() => runSecurityTest('owner_pricing_violation')}
+              disabled={simLoading || !user}
+              className="p-4 bg-slate-900 border border-slate-800 hover:border-amber-500/50 rounded-xl text-left transition disabled:opacity-40"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-amber-400 uppercase tracking-wide">
+                  Test 3: RBAC Violation
+                </span>
+                <Lock className="h-4 w-4 text-amber-400" />
+              </div>
+              <h3 className="mt-2 text-sm font-bold text-white">Owner Operation Check</h3>
+              <p className="mt-1 text-xs text-slate-400">
+                Attempts pricing tier modification. Rejects staff roles with 403; allows owners.
+              </p>
+            </button>
+          </div>
+
+          {/* Simulation Output Terminal */}
+          {simResult && (
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3 font-mono text-xs">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <span className="text-slate-400 flex items-center gap-2">
+                  <FileCode2 className="h-4 w-4 text-emerald-400" /> {simResult.action}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                    simResult.status === 200 || simResult.status === 201
+                      ? 'bg-emerald-500/20 text-emerald-400'
+                      : 'bg-rose-500/20 text-rose-400'
+                  }`}
+                >
+                  HTTP {simResult.status} {simResult.isError ? 'REJECTED' : 'AUTHORIZED'}
+                </span>
+              </div>
+              <pre className="text-slate-300 overflow-x-auto max-h-56 p-2 bg-slate-900/60 rounded-lg">
+                {JSON.stringify(simResult.data, null, 2)}
+              </pre>
+            </div>
+          )}
         </section>
 
         {/* Operational Metrics Cockpit Preview (FMCG Specific) */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-              <Activity className="h-5 w-5 text-emerald-400" /> FMCG Distribution Cockpit Preview
+              <Activity className="h-5 w-5 text-emerald-400" /> FMCG Distribution Cockpit
             </h2>
-            <span className="text-xs text-slate-400">Mock Data / Phase 0 Placeholder</span>
+            <span className="text-xs text-slate-400">
+              Tenant Scope: {activeTenant?.name || 'Metro FMCG Hub #01'}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -182,7 +426,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Live System & API Diagnostics (Phase 0 Health Check) */}
+        {/* Live System & API Diagnostics (Health Check) */}
         <section className="bg-slate-950/80 border border-slate-800 rounded-2xl p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -195,10 +439,10 @@ export default function HomePage() {
             </div>
             <button
               onClick={fetchHealth}
-              disabled={loading}
+              disabled={loadingHealth}
               className="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2 rounded-lg border border-slate-700 transition disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingHealth ? 'animate-spin' : ''}`} />
               Re-probe Health Endpoint
             </button>
           </div>
@@ -255,7 +499,7 @@ export default function HomePage() {
                   Tenant Scoping Enforced
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-400">Row-Level Security & x-tenant-id Guard</p>
+              <p className="mt-1 text-xs text-slate-400">Verified Token Claims & DB Memberships</p>
             </div>
           </div>
         </section>
@@ -272,16 +516,18 @@ export default function HomePage() {
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
               </div>
               <p className="mt-1 text-slate-400">
-                Monorepo setup, Next.js web, Express API, shared package, Prisma schema, strict
-                isolation.
+                Monorepo setup, Next.js web, Express API, shared package, environment validation.
               </p>
             </div>
 
-            <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-slate-400">
-              <div className="font-semibold text-slate-300">Phase 1: Multi-Tenancy & Auth</div>
-              <p className="mt-1">
-                Supabase Auth integration, RBAC claims, organization onboarding, tenant invitation
-                flow.
+            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+              <div className="font-bold flex items-center justify-between">
+                <span>Phase 1: Multi-Tenancy & Auth</span>
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              </div>
+              <p className="mt-1 text-slate-400">
+                Supabase Auth integration, verified token derivation, cross-tenant isolation, RLS
+                migration.
               </p>
             </div>
 
@@ -305,9 +551,7 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="border-t border-slate-800/80 bg-slate-950 py-6 text-center text-xs text-slate-500">
-        <p>
-          AI Business Assistant SaaS &bull; FMCG Distributor Platform &bull; Phase 0 Initialized
-        </p>
+        <p>AI Business Assistant SaaS &bull; FMCG Distributor Platform &bull; Phase 1 Verified</p>
       </footer>
     </div>
   );

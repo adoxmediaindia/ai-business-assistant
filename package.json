@@ -13,6 +13,7 @@
     "build:shared": "pnpm --filter @ai-assistant/shared build",
     "build:api": "pnpm --filter @ai-assistant/api build",
     "build:web": "pnpm --filter @ai-assistant/web build",
+    "test:security": "pnpm --filter @ai-assistant/api test:security",
     "check-types": "pnpm --recursive check-types",
     "lint": "pnpm --recursive --if-present lint",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\"",

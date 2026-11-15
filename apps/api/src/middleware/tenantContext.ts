@@ -1,42 +1,59 @@
 import { Request, Response, NextFunction } from 'express';
-import { TenantContext } from '@ai-assistant/shared';
+import { AuthService } from '../services/auth.service.js';
+import { dataStore } from '../services/store.js';
+import { ROLE_PERMISSIONS, TenantContext } from '@ai-assistant/shared';
+
+export { requireAuth, requireTenant, requireRole, requirePlatformRole } from './auth.js';
 
 /**
- * Tenant Context Middleware
- * Enforces multi-tenant isolation by extracting tenant identification from
- * headers or authorization context and mounting it on the Express request.
+ * Optional Tenant Context Middleware for public/semi-public routes.
+ * If a valid Bearer token is provided, derives and mounts tenant context.
+ * Does not block if unauthenticated.
  */
-export function tenantContextMiddleware(req: Request, _res: Response, next: NextFunction): void {
-  const headerTenantId = req.headers['x-tenant-id'];
-
-  if (typeof headerTenantId === 'string' && headerTenantId.trim().length > 0) {
-    const tenantContext: TenantContext = {
-      tenantId: headerTenantId.trim(),
-      userId: (req.headers['x-user-id'] as string) || 'anonymous',
-      role: (req.headers['x-user-role'] as string) || 'OPERATIONS_MANAGER',
-    };
-    req.tenantContext = tenantContext;
-  }
-
-  next();
-}
-
-/**
- * Guard middleware requiring tenant context for protected multi-tenant endpoints.
- */
-export function requireTenant(req: Request, res: Response, next: NextFunction): void {
-  if (!req.tenantContext || !req.tenantContext.tenantId) {
-    res.status(403).json({
-      success: false,
-      error: {
-        code: 'TENANT_CONTEXT_REQUIRED',
-        message: 'A valid Tenant context (x-tenant-id) is required to access this resource.',
-      },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
-    });
+export async function optionalTenantContextMiddleware(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    next();
     return;
   }
+
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    next();
+    return;
+  }
+
+  try {
+    const payload = await AuthService.verifyToken(token);
+    const user = await dataStore.findUserById(payload.sub);
+    if (user && user.isActive) {
+      req.auth = { user, token };
+
+      const requestedTenantId =
+        (req.headers['x-tenant-id'] as string) || (req.query.tenantId as string);
+
+      if (requestedTenantId) {
+        const mem = await dataStore.findMembership(requestedTenantId.trim(), user.id);
+        if (mem && mem.status === 'ACTIVE') {
+          const tenantContext: TenantContext = {
+            tenantId: requestedTenantId.trim(),
+            userId: user.id,
+            role: mem.role,
+            platformRole: user.platformRole,
+            membershipId: mem.id,
+            permissions: (ROLE_PERMISSIONS[mem.role] || []) as any,
+          };
+          req.tenantContext = tenantContext;
+        }
+      }
+    }
+  } catch {
+    // Non-blocking for optional middleware
+  }
+
   next();
 }
