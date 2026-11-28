@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 // @ts-ignore
 import { DatabaseSync } from 'node:sqlite';
 import {
@@ -59,10 +60,11 @@ export class FMCGStoreService {
     // Storage Safety Audit: Enforce explicit demo-only boundary for SQLite
     const isProd = process.env.NODE_ENV === 'production';
     const storageMode = process.env.FMCG_STORAGE_MODE || 'sqlite';
-    const allowHostedDemo = process.env.ALLOW_HOSTED_DEMO_PERSISTENCE === 'true';
+    const allowHostedPersistent = process.env.ALLOW_HOSTED_DEMO_PERSISTENCE === 'true';
+    const allowHostedEphemeral = process.env.ALLOW_HOSTED_DEMO_EPHEMERAL === 'true';
 
     if (isProd) {
-      if (storageMode === 'demo_persistent_sqlite' && allowHostedDemo) {
+      if (storageMode === 'demo_persistent_sqlite' && allowHostedPersistent) {
         if (!process.env.FMCG_DB_PATH) {
           throw new Error(
             'FATAL CONFIGURATION ERROR: FMCG_STORAGE_MODE is set to "demo_persistent_sqlite" in production, ' +
@@ -78,6 +80,17 @@ export class FMCGStoreService {
           throw new Error(
             'FATAL SECURITY VIOLATION: FMCG_STORAGE_MODE="demo_persistent_sqlite" cannot run with live messaging or payment providers. ' +
             'All external providers must remain simulated in demo persistent mode.'
+          );
+        }
+      } else if (storageMode === 'demo_ephemeral_sqlite' && allowHostedEphemeral) {
+        if (
+          process.env.WHATSAPP_LIVE_ENABLED === 'true' ||
+          process.env.EXOTEL_LIVE_ENABLED === 'true' ||
+          process.env.RAZORPAY_LIVE_ENABLED === 'true'
+        ) {
+          throw new Error(
+            'FATAL SECURITY VIOLATION: FMCG_STORAGE_MODE="demo_ephemeral_sqlite" cannot run with live messaging or payment providers. ' +
+            'All external providers must remain simulated in demo ephemeral mode.'
           );
         }
       } else {
@@ -99,12 +112,32 @@ export class FMCGStoreService {
       this.dbPath = customDbPath;
     } else if (process.env.FMCG_DB_PATH) {
       this.dbPath = process.env.FMCG_DB_PATH;
+    } else if (storageMode === 'demo_ephemeral_sqlite') {
+      this.dbPath = process.platform === 'win32'
+        ? path.join(os.tmpdir(), 'fmcg_store.db')
+        : '/tmp/fmcg_store.db';
     } else {
       const dataDir = path.join(process.cwd(), 'data');
       if (!fs.existsSync(dataDir)) {
         fs.mkdirSync(dataDir, { recursive: true });
       }
       this.dbPath = path.join(dataDir, 'fmcg_store.db');
+    }
+
+    if (storageMode === 'demo_ephemeral_sqlite') {
+      console.warn(`
+================================================================================
+⚠️  RENDER FREE EPHEMERAL STORAGE MODE ACTIVE (demo_ephemeral_sqlite)
+--------------------------------------------------------------------------------
+Notice: The FMCG assistant is running with temporary SQLite storage at:
+${this.dbPath}
+
+Data will reset when the Render Free Web Service:
+- Spins down after 15 minutes of inactivity
+- Restarts or redeploys
+This mode is intended ONLY for client simulator demonstration without persistent disks.
+================================================================================
+      `);
     }
 
     const parentDir = path.dirname(this.dbPath);
@@ -2735,16 +2768,21 @@ export class FMCGStoreService {
 
   // --- Persistence Engine Status & Verification Details ---
   public getDatabaseStatus() {
+    const isEphemeral = process.env.FMCG_STORAGE_MODE === 'demo_ephemeral_sqlite';
     return {
-      fmcgStorageMode: 'sqlite_local_demo',
+      fmcgStorageMode: isEphemeral ? 'demo_ephemeral_sqlite' : 'sqlite_local_demo',
       isProductionSafe: false,
+      isEphemeral,
+      ephemeralNotice: isEphemeral
+        ? `Render Free Ephemeral Demo Active: Temporary SQLite database at ${this.dbPath}. Data resets upon container restart, redeploy, or 15-minute inactivity spin-down.`
+        : null,
       postgresAdapterStatus: 'implemented',
       isPostgreSqlActiveForFmcg: false,
       isLivePostgreSqlConnected: false,
       configuredDatabaseProvider: 'postgresql',
-      activePersistenceEngine: 'sqlite_file_wal',
+      activePersistenceEngine: isEphemeral ? 'sqlite_ephemeral_tmp' : 'sqlite_file_wal',
       databaseFilePath: this.dbPath,
-      persistsAcrossRestarts: true,
+      persistsAcrossRestarts: !isEphemeral,
       persistedRecords: {
         tenants: (this.db.prepare('SELECT count(*) as c FROM fmcg_tenants').get() as any).c,
         products: (this.db.prepare('SELECT count(*) as c FROM fmcg_items').get() as any).c,

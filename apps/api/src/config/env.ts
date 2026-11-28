@@ -37,8 +37,11 @@ export const EnvSchema = z
     ),
     DEV_SUPABASE_PROJECT_REF: z.string().optional(),
     ALLOW_DESTRUCTIVE_DB_TESTS: z.string().optional(),
-    FMCG_STORAGE_MODE: z.enum(['sqlite', 'postgres', 'demo_persistent_sqlite']).default('sqlite'),
+    FMCG_STORAGE_MODE: z
+      .enum(['sqlite', 'postgres', 'demo_persistent_sqlite', 'demo_ephemeral_sqlite'])
+      .default('sqlite'),
     ALLOW_HOSTED_DEMO_PERSISTENCE: z.string().optional(),
+    ALLOW_HOSTED_DEMO_EPHEMERAL: z.string().optional(),
     DEMO_ACCESS_PIN: z.string().optional(),
     FMCG_DB_PATH: z.string().optional(),
     DEMO_MODE: z.coerce.boolean().default(true),
@@ -120,6 +123,38 @@ export const EnvSchema = z
             path: ['FMCG_STORAGE_MODE'],
             message:
               'FATAL SECURITY VIOLATION: FMCG_STORAGE_MODE="demo_persistent_sqlite" cannot run with live messaging or payment providers. All external providers must remain simulated.',
+          });
+        }
+      } else if (data.FMCG_STORAGE_MODE === 'demo_ephemeral_sqlite') {
+        // Hosted Demo Ephemeral SQLite Mode (Render Free Temporary Disk e.g. /tmp/fmcg_store.db)
+        if (data.ALLOW_HOSTED_DEMO_EPHEMERAL !== 'true') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['ALLOW_HOSTED_DEMO_EPHEMERAL'],
+            message:
+              'ALLOW_HOSTED_DEMO_EPHEMERAL must be set to "true" when running FMCG_STORAGE_MODE=demo_ephemeral_sqlite on Render Free tier.',
+          });
+        }
+
+        if (!data.DEMO_MODE) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['DEMO_MODE'],
+            message:
+              'DEMO_MODE must be enabled (true) when running FMCG_STORAGE_MODE=demo_ephemeral_sqlite.',
+          });
+        }
+
+        if (
+          data.WHATSAPP_LIVE_ENABLED === 'true' ||
+          data.EXOTEL_LIVE_ENABLED === 'true' ||
+          data.RAZORPAY_LIVE_ENABLED === 'true'
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['FMCG_STORAGE_MODE'],
+            message:
+              'FATAL SECURITY VIOLATION: FMCG_STORAGE_MODE="demo_ephemeral_sqlite" cannot run with live messaging or payment providers. All external providers must remain simulated.',
           });
         }
       } else {

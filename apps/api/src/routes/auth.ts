@@ -39,8 +39,10 @@ authRouter.post('/login', async (req: Request, res: Response, next) => {
 authRouter.post('/demo-login', async (req: Request, res: Response, next) => {
   try {
     // Only allow demo login when DEMO_MODE is true, in non-production environments,
-    // or when explicitly running in hosted demo persistent storage mode.
-    const isHostedDemo = env.FMCG_STORAGE_MODE === 'demo_persistent_sqlite' && env.ALLOW_HOSTED_DEMO_PERSISTENCE === 'true';
+    // or when explicitly running in hosted demo (persistent or ephemeral) storage mode.
+    const isHostedDemo =
+      (env.FMCG_STORAGE_MODE === 'demo_persistent_sqlite' && env.ALLOW_HOSTED_DEMO_PERSISTENCE === 'true') ||
+      (env.FMCG_STORAGE_MODE === 'demo_ephemeral_sqlite' && env.ALLOW_HOSTED_DEMO_EPHEMERAL === 'true');
     const isDemoAllowed = env.DEMO_MODE || env.NODE_ENV !== 'production' || isHostedDemo;
     if (!isDemoAllowed) {
       res.status(403).json({

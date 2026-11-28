@@ -171,7 +171,9 @@ async function checkDbConnectivity(forceLiveProbe = false): Promise<boolean> {
   // We gate the unnecessary connection probe so missing/failed PostgreSQL credentials do not pollute logs.
   // Database status remains strictly and honestly reported as disconnected (false), never "connected".
   if (
-    (env.FMCG_STORAGE_MODE === 'demo_persistent_sqlite' || (env.DEMO_MODE && env.NODE_ENV !== 'production')) &&
+    (env.FMCG_STORAGE_MODE === 'demo_persistent_sqlite' ||
+      env.FMCG_STORAGE_MODE === 'demo_ephemeral_sqlite' ||
+      (env.DEMO_MODE && env.NODE_ENV !== 'production')) &&
     !forceLiveProbe &&
     (!env.DATABASE_URL || !env.DATABASE_URL.includes('postgresql'))
   ) {

@@ -144,6 +144,14 @@ export default function MasterDashboardPage() {
   // Security Simulation State (Preserved Phase 1)
   const [simResult, setSimResult] = useState<any>(null);
 
+  // Database Persistence Status (Detects Render Free Ephemeral Mode)
+  const [dbStatus, setDbStatus] = useState<{
+    fmcgStorageMode?: string;
+    isEphemeral?: boolean;
+    databaseFilePath?: string;
+    ephemeralNotice?: string | null;
+  } | null>(null);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
@@ -203,6 +211,7 @@ export default function MasterDashboardPage() {
           rulesRes,
           settingsRes,
           auditRes,
+          dbStatusRes,
         ] = await Promise.all([
           authFetch('/api/v1/fmcg/dashboard', { headers }),
           authFetch('/api/v1/fmcg/catalog', { headers }),
@@ -217,6 +226,7 @@ export default function MasterDashboardPage() {
           authFetch('/api/v1/fmcg/rules', { headers }),
           authFetch('/api/v1/fmcg/settings', { headers }),
           authFetch('/api/v1/fmcg/audit', { headers }),
+          authFetch('/api/v1/fmcg/db-status', { headers }).catch(() => ({ ok: false }) as any),
         ]);
 
         if (dashRes.ok) setMetrics((await dashRes.json()).data);
@@ -240,6 +250,12 @@ export default function MasterDashboardPage() {
         if (rulesRes.ok) setRules((await rulesRes.json()).data || []);
         if (settingsRes.ok) setSettings((await settingsRes.json()).data || null);
         if (auditRes.ok) setAuditLogs((await auditRes.json()).data || []);
+        if (dbStatusRes?.ok) {
+          try {
+            const statusJson = await dbStatusRes.json();
+            if (statusJson.data) setDbStatus(statusJson.data);
+          } catch {}
+        }
       } catch (err: any) {
         console.error('Failed to load dashboard data:', err);
       } finally {
@@ -1419,6 +1435,30 @@ export default function MasterDashboardPage() {
 
         {/* Content Area */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
+          {/* Ephemeral Storage Warning Banner (Render Free Tier Notice) */}
+          {dbStatus?.isEphemeral && (
+            <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-start justify-between gap-3 text-xs text-amber-900 shadow-xs animate-in fade-in duration-200">
+              <div className="flex items-start gap-3">
+                <div className="p-2 bg-amber-500/20 text-amber-700 rounded-xl shrink-0 mt-0.5">
+                  <AlertTriangle className="h-4 w-4" />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold tracking-wide text-amber-800">
+                      RENDER FREE DEMO: TEMPORARY STORAGE ACTIVE
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-800 font-mono rounded-full font-bold">
+                      EPHEMERAL
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    This hosted demo is running on Render&apos;s Free Tier using a temporary disk path (<code className="font-mono bg-amber-100 px-1 py-0.5 rounded text-amber-800">{dbStatus.databaseFilePath || '/tmp/fmcg_store.db'}</code>).
+                    Any newly created orders, test Kirana stores, or catalog edits will reset if the server sleeps after 15 minutes of inactivity, restarts, or redeploys.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           {/* =================================================================
               TAB 1: DASHBOARD
               ================================================================= */}

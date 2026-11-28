@@ -445,6 +445,44 @@ async function runParentOrchestrator() {
       'OS Process 6: Production hosted demo boots cleanly without DATABASE_URL or SUPABASE credentials'
     );
 
+    // -------------------------------------------------------------------------
+    // Phase 7: Hosted Demo Ephemeral SQLite Mode in Production (Render Free Tier)
+    // -------------------------------------------------------------------------
+    console.log('\n--- Phase 7: Spawning OS Child Process 7 (Render Free Ephemeral SQLite Production Mode) ---');
+    const proc7 = spawnSync(
+      process.execPath,
+      [
+        tsxCliPath,
+        '-e',
+        'Promise.all([import("../config/env.js"), import("../services/fmcg-store.service.js")]).then(() => { console.log("SUCCESS_BOOT_DEMO_EPHEMERAL"); }).catch((e) => { console.error(e.message); process.exit(1); })',
+      ],
+      {
+        cwd: __dirname,
+        env: {
+          ...process.env,
+          NODE_ENV: 'production',
+          FMCG_STORAGE_MODE: 'demo_ephemeral_sqlite',
+          ALLOW_HOSTED_DEMO_EPHEMERAL: 'true',
+          FMCG_DB_PATH: testDbPath,
+          DEMO_MODE: 'true',
+          JWT_SECRET: 'production-secret-must-be-at-least-32-chars-long!',
+          DATABASE_URL: '',
+          SUPABASE_URL: '',
+          SUPABASE_ANON_KEY: '',
+        },
+        encoding: 'utf-8',
+      }
+    );
+
+    const proc7Success = proc7.status === 0 && proc7.stdout && proc7.stdout.includes('SUCCESS_BOOT_DEMO_EPHEMERAL');
+    if (!proc7Success) {
+      console.error('Proc7 failed output:', proc7.stdout, proc7.stderr);
+    }
+    assert(
+      Boolean(proc7Success),
+      'OS Process 7: Render Free hosted demo boots cleanly with demo_ephemeral_sqlite without DATABASE_URL or SUPABASE credentials'
+    );
+
   } finally {
     // Clean up temporary test files
     try {
