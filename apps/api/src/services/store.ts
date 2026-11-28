@@ -166,11 +166,15 @@ let inFlightDbCheck: Promise<boolean> | null = null;
 async function checkDbConnectivity(forceLiveProbe = false): Promise<boolean> {
   if (isDbReachable !== null && !forceLiveProbe) return isDbReachable;
 
-  // In explicitly enabled local demo mode (DEMO_MODE=true), local demonstration runs
+  // In explicitly enabled demo modes (DEMO_MODE=true or demo_persistent_sqlite), demonstration runs
   // with seeded demo personas and SQLite file persistence without requiring PostgreSQL.
-  // We gate the unnecessary connection probe so failed local PostgreSQL credentials do not pollute logs.
+  // We gate the unnecessary connection probe so missing/failed PostgreSQL credentials do not pollute logs.
   // Database status remains strictly and honestly reported as disconnected (false), never "connected".
-  if (env.DEMO_MODE && env.NODE_ENV !== 'production' && !forceLiveProbe) {
+  if (
+    (env.FMCG_STORAGE_MODE === 'demo_persistent_sqlite' || (env.DEMO_MODE && env.NODE_ENV !== 'production')) &&
+    !forceLiveProbe &&
+    (!env.DATABASE_URL || !env.DATABASE_URL.includes('postgresql'))
+  ) {
     isDbReachable = false;
     return false;
   }

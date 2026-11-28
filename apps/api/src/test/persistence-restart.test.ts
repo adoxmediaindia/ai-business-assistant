@@ -407,6 +407,44 @@ async function runParentOrchestrator() {
       'OS Process 5: FMCGStoreService strictly rejects FMCG_STORAGE_MODE=postgres stating adapter is unimplemented'
     );
 
+    // -------------------------------------------------------------------------
+    // Phase 6: Hosted Demo Persistent SQLite Mode in Production (Without DATABASE_URL / Supabase)
+    // -------------------------------------------------------------------------
+    console.log('\n--- Phase 6: Spawning OS Child Process 6 (Hosted Demo Persistent SQLite Production Mode) ---');
+    const proc6 = spawnSync(
+      process.execPath,
+      [
+        tsxCliPath,
+        '-e',
+        'Promise.all([import("../config/env.js"), import("../services/fmcg-store.service.js")]).then(() => { console.log("SUCCESS_BOOT_DEMO_PERSISTENT"); }).catch((e) => { console.error(e.message); process.exit(1); })',
+      ],
+      {
+        cwd: __dirname,
+        env: {
+          ...process.env,
+          NODE_ENV: 'production',
+          FMCG_STORAGE_MODE: 'demo_persistent_sqlite',
+          ALLOW_HOSTED_DEMO_PERSISTENCE: 'true',
+          FMCG_DB_PATH: testDbPath,
+          DEMO_MODE: 'true',
+          JWT_SECRET: 'production-secret-must-be-at-least-32-chars-long!',
+          DATABASE_URL: '',
+          SUPABASE_URL: '',
+          SUPABASE_ANON_KEY: '',
+        },
+        encoding: 'utf-8',
+      }
+    );
+
+    const proc6Success = proc6.status === 0 && proc6.stdout && proc6.stdout.includes('SUCCESS_BOOT_DEMO_PERSISTENT');
+    if (!proc6Success) {
+      console.error('Proc6 failed output:', proc6.stdout, proc6.stderr);
+    }
+    assert(
+      Boolean(proc6Success),
+      'OS Process 6: Production hosted demo boots cleanly without DATABASE_URL or SUPABASE credentials'
+    );
+
   } finally {
     // Clean up temporary test files
     try {
