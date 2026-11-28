@@ -2,7 +2,9 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
+import { csrfProtection } from './middleware/csrf.js';
 import { optionalTenantContextMiddleware } from './middleware/tenantContext.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiRouter } from './routes/index.js';
@@ -13,15 +15,41 @@ export function createServer(): Express {
   // Security Headers
   app.use(helmet());
 
-  // CORS Configuration
+  // Cookie Parsing (for HttpOnly session cookies)
+  app.use(cookieParser());
+
+  // CORS Configuration (supports single origin or comma-delimited origins for Vercel/Render)
+  const corsOrigins = env.CORS_ORIGIN.includes(',')
+    ? env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
+    : env.CORS_ORIGIN;
+
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin: corsOrigins,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id', 'x-user-id', 'x-user-role'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'x-tenant-id',
+        'x-user-id',
+        'x-user-role',
+        'x-demo-pin',
+      ],
     }),
   );
+
+  // CSRF Defense-in-Depth for Cookie-Authenticated Mutations (SEC-REM-05)
+  app.use(csrfProtection);
+
+  // Prevent tenant cross-contamination via browser or proxy caching (safe no-store + Vary)
+  app.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Vary', 'x-tenant-id, Authorization, Origin');
+    next();
+  });
 
   // Body Parsing
   app.use(express.json({ limit: '2mb' }));

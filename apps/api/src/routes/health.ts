@@ -1,14 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { HealthCheckResponse, ApiSuccessResponse } from '@ai-assistant/shared';
 import { env } from '../config/env.js';
+import { dataStore } from '../services/store.js';
 
 export const healthRouter = Router();
 
 const startTime = Date.now();
 
-healthRouter.get('/health', (_req: Request, res: Response) => {
+healthRouter.get('/health', async (_req: Request, res: Response) => {
   const memoryUsage = process.memoryUsage();
   const uptimeSeconds = Math.floor((Date.now() - startTime) / 1000);
+  const isDbConnected = await dataStore.isLiveDatabaseConnected();
 
   const healthData: HealthCheckResponse = {
     status: 'healthy',
@@ -22,7 +24,7 @@ healthRouter.get('/health', (_req: Request, res: Response) => {
       nodeVersion: process.version,
     },
     checks: {
-      database: env.DATABASE_URL ? 'connected' : 'mocked_unconfigured',
+      database: isDbConnected ? 'connected' : (env.DATABASE_URL ? 'disconnected' : 'mocked_unconfigured'),
       tenantContext: 'ready',
     },
   };

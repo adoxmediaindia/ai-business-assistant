@@ -28,20 +28,35 @@ function sendAuthError(res: Response, statusCode: number, code: string, message:
  * Extracts user identity from token claims and loads user profile from DB.
  */
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  let token: string | undefined;
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+
+  if (authHeader !== undefined) {
+    if (!authHeader.startsWith('Bearer ')) {
+      sendAuthError(
+        res,
+        401,
+        'UNAUTHORIZED',
+        'Authentication required. Please provide a valid Bearer token in the Authorization header.',
+      );
+      return;
+    }
+    token = authHeader.slice(7).trim();
+    if (!token) {
+      sendAuthError(res, 401, 'INVALID_TOKEN', 'Malformed or empty Bearer token.');
+      return;
+    }
+  } else if (req.cookies && req.cookies['ai_session_token']) {
+    token = req.cookies['ai_session_token'];
+  }
+
+  if (!token) {
     sendAuthError(
       res,
       401,
       'UNAUTHORIZED',
-      'Authentication required. Please provide a valid Bearer token in the Authorization header.',
+      'Authentication required. Please provide a valid Bearer token in the Authorization header or session cookie.',
     );
-    return;
-  }
-
-  const token = authHeader.slice(7).trim();
-  if (!token) {
-    sendAuthError(res, 401, 'INVALID_TOKEN', 'Malformed or empty Bearer token.');
     return;
   }
 

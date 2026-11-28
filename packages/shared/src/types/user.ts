@@ -36,6 +36,7 @@ export interface TenantMembership {
     slug: string;
     status: string;
     plan: string;
+    city?: string;
   };
 }
 

@@ -1,0 +1,51 @@
+# ==============================================================================
+# Render Blueprint Specification (render.yaml)
+# Project: AI Business Assistant — FMCG Simulator Demo API
+#
+# CRITICAL STORAGE & COST NOTICE:
+# 1. Render Free Tier provides an EPHEMERAL filesystem. SQLite databases on the
+#    free tier will be permanently wiped on every service sleep (after 15 min
+#    inactivity) or container restart.
+# 2. To safely preserve demonstration orders, stock, and Kirana catalogues,
+#    a Persistent Disk is REQUIRED.
+# 3. Render requires at least the 'starter' plan ($7/mo) to attach a Persistent
+#    Disk ($0.25/mo for 1GB), totaling ~$7.25/mo.
+# 4. For SQLite data integrity, numInstances MUST be 1. Multiple instances
+#    cannot concurrently share a SQLite database file safely.
+# ==============================================================================
+
+services:
+  - type: web
+    name: ai-business-assistant-api
+    runtime: node
+    plan: starter
+    numInstances: 1
+    region: singapore
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @ai-assistant/shared build && pnpm --filter @ai-assistant/api build
+    startCommand: node apps/api/dist/index.js
+    disk:
+      name: fmcg-data
+      mountPath: /var/data
+      sizeGB: 1
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: FMCG_STORAGE_MODE
+        value: demo_persistent_sqlite
+      - key: ALLOW_HOSTED_DEMO_PERSISTENCE
+        value: "true"
+      - key: FMCG_DB_PATH
+        value: /var/data/fmcg_store.db
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_ACCESS_PIN
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

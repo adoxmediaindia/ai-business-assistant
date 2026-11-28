@@ -9,6 +9,7 @@ import {
 } from '@ai-assistant/shared';
 import { prisma } from '../lib/prisma.js';
 import { env } from '../config/env.js';
+import { fmcgStore } from './fmcg-store.service.js';
 
 // In-memory fallback repository for testing / offline development
 class InMemoryStore {
@@ -160,24 +161,47 @@ class InMemoryStore {
 export const inMemoryStore = new InMemoryStore();
 
 let isDbReachable: boolean | null = null;
+let inFlightDbCheck: Promise<boolean> | null = null;
 
-async function checkDbConnectivity(): Promise<boolean> {
-  if (isDbReachable !== null) return isDbReachable;
+async function checkDbConnectivity(forceLiveProbe = false): Promise<boolean> {
+  if (isDbReachable !== null && !forceLiveProbe) return isDbReachable;
+
+  // In explicitly enabled local demo mode (DEMO_MODE=true), local demonstration runs
+  // with seeded demo personas and SQLite file persistence without requiring PostgreSQL.
+  // We gate the unnecessary connection probe so failed local PostgreSQL credentials do not pollute logs.
+  // Database status remains strictly and honestly reported as disconnected (false), never "connected".
+  if (env.DEMO_MODE && env.NODE_ENV !== 'production' && !forceLiveProbe) {
+    isDbReachable = false;
+    return false;
+  }
+
   if (!env.DATABASE_URL || !env.DATABASE_URL.includes('postgresql')) {
     isDbReachable = false;
     return false;
   }
-  try {
-    // Quick test query with 1-second timeout
-    await Promise.race([
-      prisma.$queryRaw`SELECT 1`,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('DB_TIMEOUT')), 1000)),
-    ]);
-    isDbReachable = true;
-  } catch {
-    isDbReachable = false;
+
+  // Deduplicate concurrent probes to prevent duplicate error logs on startup
+  if (inFlightDbCheck) {
+    return inFlightDbCheck;
   }
-  return isDbReachable;
+
+  inFlightDbCheck = (async () => {
+    try {
+      // Quick test query with 1-second timeout
+      await Promise.race([
+        prisma.$queryRaw`SELECT 1`,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('DB_TIMEOUT')), 1000)),
+      ]);
+      isDbReachable = true;
+    } catch {
+      isDbReachable = false;
+    } finally {
+      inFlightDbCheck = null;
+    }
+    return isDbReachable;
+  })();
+
+  return inFlightDbCheck;
 }
 
 /**
@@ -185,11 +209,17 @@ async function checkDbConnectivity(): Promise<boolean> {
  * Automatically routes to Prisma if live database is connected, or in-memory store in offline/test mode.
  */
 export const dataStore = {
-  async isLiveDatabaseConnected(): Promise<boolean> {
-    return checkDbConnectivity();
+  async isLiveDatabaseConnected(forceProbe = false): Promise<boolean> {
+    return checkDbConnectivity(forceProbe);
   },
 
   async findUserById(id: string): Promise<User | null> {
+    // Demo/seed users in memory are served directly without touching Prisma
+    const inMemUser = inMemoryStore.users.get(id);
+    if (inMemUser) {
+      return inMemUser;
+    }
+
     if (await this.isLiveDatabaseConnected()) {
       try {
         const u = await prisma.user.findUnique({ where: { id } });
@@ -215,6 +245,10 @@ export const dataStore = {
 
   async findUserByEmail(email: string): Promise<User | null> {
     const normalized = email.toLowerCase().trim();
+    for (const u of inMemoryStore.users.values()) {
+      if (u.email.toLowerCase() === normalized) return u;
+    }
+
     if (await this.isLiveDatabaseConnected()) {
       try {
         const u = await prisma.user.findUnique({ where: { email: normalized } });
@@ -284,6 +318,16 @@ export const dataStore = {
   },
 
   async findTenantById(id: string): Promise<Tenant | null> {
+    const inMemTenant = inMemoryStore.tenants.get(id);
+    if (inMemTenant) {
+      return inMemTenant;
+    }
+
+    const fmcgTenant = fmcgStore.getTenant(id);
+    if (fmcgTenant) {
+      return fmcgTenant as any;
+    }
+
     if (await this.isLiveDatabaseConnected()) {
       try {
         const t = await prisma.tenant.findUnique({ where: { id } });
@@ -304,11 +348,20 @@ export const dataStore = {
         // Fall back to memory
       }
     }
-    return inMemoryStore.tenants.get(id) || null;
+    return inMemoryStore.tenants.get(id) || (fmcgStore.getTenant(id) as any) || null;
   },
 
   async findTenantBySlug(slug: string): Promise<Tenant | null> {
     const normalized = slug.toLowerCase().trim();
+    for (const t of inMemoryStore.tenants.values()) {
+      if (t.slug.toLowerCase() === normalized) return t;
+    }
+
+    const fmcgMatch = fmcgStore.listTenants().find((t) => t.slug.toLowerCase() === normalized);
+    if (fmcgMatch) {
+      return fmcgMatch as any;
+    }
+
     if (await this.isLiveDatabaseConnected()) {
       try {
         const t = await prisma.tenant.findUnique({ where: { slug: normalized } });
@@ -375,6 +428,63 @@ export const dataStore = {
   },
 
   async findMembership(tenantId: string, userId: string): Promise<TenantMembership | null> {
+    const mem = inMemoryStore.memberships.get(`${tenantId}:${userId}`);
+    if (mem) {
+      const tenant = inMemoryStore.tenants.get(tenantId) || fmcgStore.getTenant(tenantId);
+      return {
+        ...mem,
+        tenant: tenant
+          ? {
+              id: tenant.id,
+              name: tenant.name,
+              slug: tenant.slug,
+              status: tenant.status,
+              plan: tenant.plan,
+              city: (tenant as any).city,
+            }
+          : undefined,
+      };
+    }
+
+    // Check persistent SQLite store with demo owner alias fallback
+    let fmcgMem = fmcgStore.getMembership(tenantId, userId);
+    if (!fmcgMem && (userId === 'usr-owner-a-010' || userId === 'usr-demo-owner-001')) {
+      const altOwnerId = userId === 'usr-owner-a-010' ? 'usr-demo-owner-001' : 'usr-owner-a-010';
+      fmcgMem = fmcgStore.getMembership(tenantId, altOwnerId);
+    }
+    if (!fmcgMem && (userId === 'usr-super-admin-001' || userId === 'usr-demo-superadmin-001')) {
+      const altAdminId = userId === 'usr-super-admin-001' ? 'usr-demo-superadmin-001' : 'usr-super-admin-001';
+      fmcgMem = fmcgStore.getMembership(tenantId, altAdminId);
+    }
+    if (fmcgMem) {
+      return fmcgMem as any;
+    }
+
+    // Super Admin privilege: grant access to any existing demo tenant
+    const user = inMemoryStore.users.get(userId);
+    if (user?.platformRole === 'SUPER_ADMIN') {
+      const existingTenant = fmcgStore.getTenant(tenantId);
+      if (existingTenant) {
+        return {
+          id: `mem-${tenantId}-superadmin`,
+          tenantId,
+          userId,
+          role: 'BUSINESS_OWNER' as TenantRole,
+          status: 'ACTIVE',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          tenant: {
+            id: existingTenant.id,
+            name: existingTenant.name,
+            slug: existingTenant.slug,
+            city: (existingTenant as any).city,
+            status: 'ACTIVE',
+            plan: 'TRIAL',
+          } as any,
+        };
+      }
+    }
+
     if (await this.isLiveDatabaseConnected()) {
       try {
         const m = await prisma.tenantMembership.findUnique({
@@ -405,26 +515,82 @@ export const dataStore = {
         // Fall back to memory
       }
     }
-    const mem = inMemoryStore.memberships.get(`${tenantId}:${userId}`);
-    if (mem) {
-      const tenant = inMemoryStore.tenants.get(tenantId);
-      return {
-        ...mem,
-        tenant: tenant
-          ? {
-              id: tenant.id,
-              name: tenant.name,
-              slug: tenant.slug,
-              status: tenant.status,
-              plan: tenant.plan,
-            }
-          : undefined,
-      };
-    }
     return null;
   },
 
   async listMembershipsForUser(userId: string): Promise<TenantMembership[]> {
+    // For demo users in memory, return their pre-seeded memberships combined with persistent SQLite demo memberships
+    if (inMemoryStore.users.has(userId)) {
+      const listMap = new Map<string, TenantMembership>();
+      const user = inMemoryStore.users.get(userId);
+
+      for (const m of inMemoryStore.memberships.values()) {
+        if (m.userId === userId) {
+          const tenant = inMemoryStore.tenants.get(m.tenantId) || fmcgStore.getTenant(m.tenantId);
+          listMap.set(m.tenantId, {
+            ...m,
+            tenant: tenant
+              ? {
+                  id: tenant.id,
+                  name: tenant.name,
+                  slug: tenant.slug,
+                  status: tenant.status,
+                  plan: tenant.plan,
+                  city: (tenant as any).city,
+                }
+              : undefined,
+          });
+        }
+      }
+
+      // Add memberships from persistent SQLite store
+      const primaryMems = fmcgStore.listMembershipsForUser(userId);
+      for (const fm of primaryMems) {
+        if (!listMap.has(fm.tenantId)) {
+          listMap.set(fm.tenantId, fm as any);
+        }
+      }
+
+      // If user is demo owner, include any workspace created under alternate demo owner IDs
+      if (userId === 'usr-owner-a-010' || userId === 'usr-demo-owner-001') {
+        const altId = userId === 'usr-owner-a-010' ? 'usr-demo-owner-001' : 'usr-owner-a-010';
+        const altMems = fmcgStore.listMembershipsForUser(altId);
+        for (const fm of altMems) {
+          if (!listMap.has(fm.tenantId)) {
+            listMap.set(fm.tenantId, { ...fm, userId } as any);
+          }
+        }
+      }
+
+      // If Super Admin, grant visibility to all SQLite demo tenants
+      if (user?.platformRole === 'SUPER_ADMIN') {
+        const allTenants = fmcgStore.listTenants();
+        for (const t of allTenants) {
+          if (!listMap.has(t.id)) {
+            listMap.set(t.id, {
+              id: `mem-${t.id}-superadmin`,
+              tenantId: t.id,
+              userId,
+              role: 'BUSINESS_OWNER' as TenantRole,
+              status: 'ACTIVE',
+              createdAt: t.createdAt,
+              updatedAt: t.updatedAt,
+              tenant: {
+                id: t.id,
+                name: t.name,
+                slug: t.slug,
+                city: t.city,
+                status: 'ACTIVE',
+                plan: 'TRIAL',
+              } as any,
+            });
+          }
+        }
+      }
+
+      return Array.from(listMap.values());
+    }
+
     if (await this.isLiveDatabaseConnected()) {
       try {
         const list = await prisma.tenantMembership.findMany({
@@ -517,6 +683,7 @@ export const dataStore = {
     }
 
     inMemoryStore.memberships.set(`${data.tenantId}:${data.userId}`, mem);
+    fmcgStore.createMembership(data.tenantId, data.userId, data.role);
     return mem;
   },
 

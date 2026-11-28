@@ -1,7 +1,11 @@
 import { createServer } from './server.js';
 import { env } from './config/env.js';
+import { BackgroundWorkerService } from './services/worker.service.js';
 
 const app = createServer();
+
+// Start automatic background worker for follow-up reminders
+BackgroundWorkerService.start(5000);
 
 const server = app.listen(env.PORT, env.API_HOST, () => {
   console.log(`
@@ -20,6 +24,7 @@ const server = app.listen(env.PORT, env.API_HOST, () => {
 // Graceful Shutdown Handlers
 function shutdown(signal: string) {
   console.log(`Received ${signal}. Shutting down gracefully...`);
+  BackgroundWorkerService.stop();
   server.close(() => {
     console.log('HTTP server closed.');
     process.exit(0);

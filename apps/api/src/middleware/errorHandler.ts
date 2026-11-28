@@ -3,15 +3,16 @@ import { ZodError } from 'zod';
 import { ApiErrorResponse } from '@ai-assistant/shared';
 
 export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction): void {
-  // Handle Zod Schema Validation Errors
-  if (err instanceof ZodError) {
+  // Handle Zod Schema Validation Errors (supporting cross-package monorepo instances)
+  if (err instanceof ZodError || err.name === 'ZodError' || Array.isArray((err as any).issues)) {
+    const issues = (err as any).issues || (err as any).errors || [];
     const errorResponse: ApiErrorResponse = {
       success: false,
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Request payload validation failed',
-        details: err.errors.map((e) => ({
-          field: e.path.join('.'),
+        details: issues.map((e: any) => ({
+          field: Array.isArray(e.path) ? e.path.join('.') : String(e.path),
           message: e.message,
           code: e.code,
         })),

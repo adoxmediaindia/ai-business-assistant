@@ -14,6 +14,7 @@ export interface Tenant {
   id: string;
   name: string;
   slug: string;
+  city?: string;
   status: TenantStatus;
   plan: SubscriptionPlan;
   currency?: string;

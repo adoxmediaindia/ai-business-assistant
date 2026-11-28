@@ -3,25 +3,52 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, TenantMembership } from '@ai-assistant/shared';
 
-interface ActiveTenant {
+export interface ActiveTenant {
   id: string;
   name: string;
   slug: string;
   role: string;
+  city?: string;
 }
 
-interface AuthContextType {
+export interface AuthContextType {
   user: User | null;
   token: string | null;
   activeTenant: ActiveTenant | null;
   memberships: TenantMembership[];
   loading: boolean;
   login: (email: string, password?: string, tenantId?: string) => Promise<void>;
+  demoLogin: (email: string, tenantId?: string, pin?: string) => Promise<void>;
   logout: () => Promise<void>;
-  switchTenant: (tenantId: string) => Promise<void>;
+  switchTenant: (tenantId: string, directTenant?: Partial<ActiveTenant>) => Promise<void>;
+  setWorkspaceActive: (newActive: ActiveTenant, updatedMemberships?: TenantMembership[]) => void;
+  refreshSession: (targetTenantId?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+function setTenantCookie(tenantId: string) {
+  if (typeof document !== 'undefined') {
+    document.cookie = `ai_active_tenant_id=${encodeURIComponent(tenantId)}; path=/; max-age=31536000; SameSite=Lax`;
+  }
+}
+
+function removeTenantCookie() {
+  if (typeof document !== 'undefined') {
+    document.cookie = 'ai_active_tenant_id=; path=/; max-age=0; SameSite=Lax';
+  }
+}
+
+function getSavedTenantId(): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromLocal = localStorage.getItem('ai_active_tenant_id');
+  if (fromLocal) return fromLocal;
+  if (typeof document !== 'undefined') {
+    const match = document.cookie.match(/(?:^|; )ai_active_tenant_id=([^;]*)/);
+    if (match) return decodeURIComponent(match[1]);
+  }
+  return null;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -30,57 +57,145 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [memberships, setMemberships] = useState<TenantMembership[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Initialize from sessionStorage on mount
-  useEffect(() => {
+  const refreshSession = async (targetTenantId?: string) => {
     try {
-      const storedToken = sessionStorage.getItem('auth_token');
-      const storedUser = sessionStorage.getItem('auth_user');
-      const storedTenant = sessionStorage.getItem('auth_tenant');
-      const storedMemberships = sessionStorage.getItem('auth_memberships');
+      const activeId =
+        targetTenantId ||
+        activeTenant?.id ||
+        getSavedTenantId();
 
-      if (storedToken && storedUser) {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-        if (storedTenant) setActiveTenant(JSON.parse(storedTenant));
-        if (storedMemberships) setMemberships(JSON.parse(storedMemberships));
+      const headers: Record<string, string> = {};
+      if (activeId) {
+        headers['x-tenant-id'] = activeId;
+      }
+
+      const res = await fetch('/api/auth/session', {
+        method: 'GET',
+        cache: 'no-store',
+        headers,
+      });
+
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          setUser(json.data.user);
+          if (json.data.activeTenant) {
+            setActiveTenant(json.data.activeTenant);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('ai_active_tenant_id', json.data.activeTenant.id);
+              setTenantCookie(json.data.activeTenant.id);
+            }
+          }
+          if (json.data.memberships) {
+            setMemberships(json.data.memberships);
+          }
+        }
       }
     } catch {
-      // Storage unavailable or corrupted
-    } finally {
-      setLoading(false);
+      // Non-blocking
     }
+  };
+
+  // Initialize session via secure BFF Route Handler on mount
+  useEffect(() => {
+    async function loadSession() {
+      try {
+        const savedTenantId = getSavedTenantId();
+        const headers: Record<string, string> = {};
+        if (savedTenantId) {
+          headers['x-tenant-id'] = savedTenantId;
+        }
+
+        const res = await fetch('/api/auth/session', {
+          method: 'GET',
+          cache: 'no-store',
+          headers,
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.data) {
+            setUser(json.data.user);
+            setActiveTenant(json.data.activeTenant);
+            setMemberships(json.data.memberships || []);
+            const savedToken = typeof window !== 'undefined' ? sessionStorage.getItem('ai_auth_token') : null;
+            const effectiveToken = json.data.token || savedToken || 'cookie-backed-session';
+            setToken(effectiveToken);
+            if (json.data.token && typeof window !== 'undefined') {
+              sessionStorage.setItem('ai_auth_token', json.data.token);
+            }
+            if (json.data.activeTenant?.id && typeof window !== 'undefined') {
+              localStorage.setItem('ai_active_tenant_id', json.data.activeTenant.id);
+              setTenantCookie(json.data.activeTenant.id);
+            }
+          }
+        }
+      } catch {
+        // Session lookup failed or unauthenticated
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadSession();
   }, []);
 
   const login = async (email: string, password?: string, tenantId?: string) => {
     setLoading(true);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-      const res = await fetch(`${apiUrl}/api/v1/auth/login`, {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: password || 'SecurePassword123!', tenantId }),
+        body: JSON.stringify({ email, password, tenantId }),
       });
 
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error?.message || 'Login failed');
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Login failed');
       }
+
+      const data = json.data;
+      setUser(data.user);
+      setActiveTenant(data.activeTenant);
+      setMemberships(data.memberships || []);
+      setToken('cookie-backed-session');
+      if (data.activeTenant?.id && typeof window !== 'undefined') {
+        localStorage.setItem('ai_active_tenant_id', data.activeTenant.id);
+        setTenantCookie(data.activeTenant.id);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const demoLogin = async (email: string, tenantId?: string, pin?: string) => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/demo-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, tenantId, pin }),
+      });
 
       const json = await res.json();
-      const data = json.data;
-
-      setUser(data.user);
-      setToken(data.token);
-      setActiveTenant(data.activeTenant);
-      setMemberships(data.memberships);
-
-      // Session storage (safe, transient tab storage)
-      sessionStorage.setItem('auth_token', data.token);
-      sessionStorage.setItem('auth_user', JSON.stringify(data.user));
-      if (data.activeTenant) {
-        sessionStorage.setItem('auth_tenant', JSON.stringify(data.activeTenant));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Demo login failed');
       }
-      sessionStorage.setItem('auth_memberships', JSON.stringify(data.memberships));
+
+      const data = json.data;
+      setUser(data.user);
+      setActiveTenant(data.activeTenant);
+      setMemberships(data.memberships || []);
+      const effectiveToken = data.token || 'cookie-backed-session';
+      setToken(effectiveToken);
+      if (typeof window !== 'undefined') {
+        if (data.token) {
+          sessionStorage.setItem('ai_auth_token', data.token);
+        }
+        if (data.activeTenant?.id) {
+          localStorage.setItem('ai_active_tenant_id', data.activeTenant.id);
+          setTenantCookie(data.activeTenant.id);
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -88,15 +203,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     try {
-      if (token) {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-        await fetch(`${apiUrl}/api/v1/auth/logout`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-      }
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+      });
     } catch {
       // Ignore network errors during logout
     } finally {
@@ -104,22 +213,72 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(null);
       setActiveTenant(null);
       setMemberships([]);
-      sessionStorage.clear();
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem('ai_auth_token');
+        localStorage.removeItem('ai_active_tenant_id');
+        removeTenantCookie();
+      }
     }
   };
 
-  const switchTenant = async (tenantId: string) => {
+  const setWorkspaceActive = (newActive: ActiveTenant, updatedMemberships?: TenantMembership[]) => {
+    setActiveTenant(newActive);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('ai_active_tenant_id', newActive.id);
+      setTenantCookie(newActive.id);
+    }
+    if (updatedMemberships && updatedMemberships.length > 0) {
+      setMemberships(updatedMemberships);
+    } else {
+      setMemberships((prev) => {
+        if (prev.some((m) => m.tenantId === newActive.id)) return prev;
+        const newMem: TenantMembership = {
+          id: `mem-${newActive.id}`,
+          tenantId: newActive.id,
+          userId: user?.id || 'usr-demo-owner-001',
+          role: (newActive.role as any) || 'BUSINESS_OWNER',
+          status: 'ACTIVE',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          tenant: {
+            id: newActive.id,
+            name: newActive.name,
+            slug: newActive.slug,
+            city: newActive.city || '',
+            status: 'ACTIVE',
+            plan: 'TRIAL',
+          } as any,
+        };
+        return [newMem, ...prev];
+      });
+    }
+  };
+
+  const switchTenant = async (tenantId: string, directTenant?: Partial<ActiveTenant>) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('ai_active_tenant_id', tenantId);
+      setTenantCookie(tenantId);
+    }
     const mem = memberships.find((m) => m.tenantId === tenantId);
     if (mem && mem.tenant) {
-      const newActive: ActiveTenant = {
+      setActiveTenant({
         id: mem.tenant.id,
         name: mem.tenant.name,
         slug: mem.tenant.slug,
         role: mem.role,
-      };
-      setActiveTenant(newActive);
-      sessionStorage.setItem('auth_tenant', JSON.stringify(newActive));
+        city: (mem.tenant as any).city,
+      });
+    } else if (directTenant && directTenant.name) {
+      setActiveTenant({
+        id: tenantId,
+        name: directTenant.name,
+        slug: directTenant.slug || tenantId,
+        role: directTenant.role || 'BUSINESS_OWNER',
+        city: directTenant.city,
+      });
     }
+
+    await refreshSession(tenantId);
   };
 
   return (
@@ -131,8 +290,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         memberships,
         loading,
         login,
+        demoLogin,
         logout,
         switchTenant,
+        setWorkspaceActive,
+        refreshSession,
       }}
     >
       {children}

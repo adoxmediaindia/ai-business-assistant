@@ -64,8 +64,8 @@ model Tenant {
   plan      SubscriptionPlan @default(TRIAL)
   currency  String           @default("USD")
   timezone  String           @default("UTC")
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
 
   memberships TenantMembership[]
   invitations Invitation[]
@@ -81,33 +81,32 @@ model Tenant {
 model User {
   id           String        @id @default(uuid()) // Corresponds 1:1 to Supabase Auth User ID (sub)
   email        String        @unique
-  fullName     String
+  fullName     String        @map("full_name")
   phone        String?
-  avatarUrl    String?
-  isActive     Boolean       @default(true)
-  platformRole PlatformRole? // Null for standard business users; SUPER_ADMIN or DEMO_OPERATOR for platform users
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  avatarUrl    String?       @map("avatar_url")
+  isActive     Boolean       @default(true) @map("is_active")
+  platformRole PlatformRole? @map("platform_role") // Null for standard business users; SUPER_ADMIN or DEMO_OPERATOR for platform users
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
 
   memberships     TenantMembership[]
   invitationsSent Invitation[]       @relation("InvitedByUser")
   auditLogs       AuditLog[]
 
-  @@index([email])
   @@index([platformRole])
   @@map("users")
 }
 
 model TenantMembership {
   id        String           @id @default(uuid())
-  tenantId  String
+  tenantId  String           @map("tenant_id")
   tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  userId    String
+  userId    String           @map("user_id")
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   role      TenantRole       @default(BUSINESS_STAFF)
   status    MembershipStatus @default(ACTIVE)
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
 
   @@unique([tenantId, userId])
   @@index([tenantId])
@@ -118,37 +117,36 @@ model TenantMembership {
 
 model Invitation {
   id          String           @id @default(uuid())
-  tenantId    String
+  tenantId    String           @map("tenant_id")
   tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   email       String
   role        TenantRole       @default(BUSINESS_STAFF)
   token       String           @unique
-  invitedById String
+  invitedById String           @map("invited_by_id")
   invitedBy   User             @relation("InvitedByUser", fields: [invitedById], references: [id], onDelete: Restrict)
   status      InvitationStatus @default(PENDING)
-  expiresAt   DateTime
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  expiresAt   DateTime         @map("expires_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
 
   @@index([tenantId])
   @@index([email])
-  @@index([token])
   @@map("invitations")
 }
 
 model AuditLog {
   id         String   @id @default(uuid())
-  tenantId   String?
+  tenantId   String?  @map("tenant_id")
   tenant     Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  userId     String?
+  userId     String?  @map("user_id")
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   action     String   // e.g. TENANT_PROVISIONED, MEMBER_INVITED, ROLE_CHANGED, LOGIN, etc.
-  entityType String   // e.g. Tenant, TenantMembership, User, Order
-  entityId   String?
+  entityType String   @map("entity_type") // e.g. Tenant, TenantMembership, User, Order
+  entityId   String?  @map("entity_id")
   metadata   Json?
-  ipAddress  String?
-  userAgent  String?
-  createdAt  DateTime @default(now())
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([tenantId])
   @@index([userId])
@@ -163,23 +161,23 @@ model AuditLog {
 
 model Product {
   id                String      @id @default(uuid())
-  tenantId          String
+  tenantId          String      @map("tenant_id")
   tenant            Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sku               String
   barcode           String?
   name              String
   category          String
   brand             String
-  unitOfMeasure     String      @default("CASE") // CASE, CARTON, PALLET, UNIT
-  packSize          Int         @default(1)
-  costPrice         Decimal     @db.Decimal(10, 2)
-  wholesalePrice    Decimal     @db.Decimal(10, 2)
+  unitOfMeasure     String      @default("CASE") @map("unit_of_measure") // CASE, CARTON, PALLET, UNIT
+  packSize          Int         @default(1) @map("pack_size")
+  costPrice         Decimal     @map("cost_price") @db.Decimal(10, 2)
+  wholesalePrice    Decimal     @map("wholesale_price") @db.Decimal(10, 2)
   mrp               Decimal     @db.Decimal(10, 2)
-  stockQuantity     Int         @default(0)
-  lowStockThreshold Int         @default(10)
-  isActive          Boolean     @default(true)
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
+  stockQuantity     Int         @default(0) @map("stock_quantity")
+  lowStockThreshold Int         @default(10) @map("low_stock_threshold")
+  isActive          Boolean     @default(true) @map("is_active")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
 
   orderItems        OrderItem[]
 
@@ -191,23 +189,23 @@ model Product {
 
 model Retailer {
   id                 String   @id @default(uuid())
-  tenantId           String
+  tenantId           String   @map("tenant_id")
   tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   code               String
-  storeName          String
-  ownerName          String
+  storeName          String   @map("store_name")
+  ownerName          String   @map("owner_name")
   phone              String
   email              String?
-  whatsappNumber     String?
+  whatsappNumber     String?  @map("whatsapp_number")
   address            String
   city               String
-  postalCode         String
-  creditLimit        Decimal  @default(0) @db.Decimal(12, 2)
-  outstandingBalance Decimal  @default(0) @db.Decimal(12, 2)
-  paymentTermsDays   Int      @default(14)
-  isActive           Boolean  @default(true)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  postalCode         String   @map("postal_code")
+  creditLimit        Decimal  @default(0) @map("credit_limit") @db.Decimal(12, 2)
+  outstandingBalance Decimal  @default(0) @map("outstanding_balance") @db.Decimal(12, 2)
+  paymentTermsDays   Int      @default(14) @map("payment_terms_days")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   orders             Order[]
 
@@ -241,21 +239,21 @@ enum ChannelType {
 
 model Order {
   id            String        @id @default(uuid())
-  tenantId      String
+  tenantId      String        @map("tenant_id")
   tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  orderNumber   String
-  retailerId    String
+  orderNumber   String        @map("order_number")
+  retailerId    String        @map("retailer_id")
   retailer      Retailer      @relation(fields: [retailerId], references: [id], onDelete: Restrict)
   status        OrderStatus   @default(PENDING_APPROVAL)
-  paymentStatus PaymentStatus @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
   subtotal      Decimal       @db.Decimal(12, 2)
-  taxAmount     Decimal       @default(0) @db.Decimal(12, 2)
-  totalAmount   Decimal       @db.Decimal(12, 2)
+  taxAmount     Decimal       @default(0) @map("tax_amount") @db.Decimal(12, 2)
+  totalAmount   Decimal       @map("total_amount") @db.Decimal(12, 2)
   channel       ChannelType   @default(WEB_PORTAL)
-  aiAssisted    Boolean       @default(false)
+  aiAssisted    Boolean       @default(false) @map("ai_assisted")
   notes         String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
 
   items         OrderItem[]
 
@@ -267,15 +265,346 @@ model Order {
 
 model OrderItem {
   id            String   @id @default(uuid())
-  orderId       String
+  orderId       String   @map("order_id")
   order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId     String
+  productId     String   @map("product_id")
   product       Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
-  quantityCases Int
-  unitPrice     Decimal  @db.Decimal(10, 2)
-  lineTotal     Decimal  @db.Decimal(12, 2)
+  quantityCases Int      @map("quantity_cases")
+  unitPrice     Decimal  @map("unit_price") @db.Decimal(10, 2)
+  lineTotal     Decimal  @map("line_total") @db.Decimal(12, 2)
 
   @@index([orderId])
   @@index([productId])
   @@map("order_items")
+}
+
+// -----------------------------------------------------------------------------
+// FMCG Production Operational Tables (PostgreSQL Domain Adapter)
+// -----------------------------------------------------------------------------
+
+model FmcgTenant {
+  id         String   @id
+  name       String
+  slug       String
+  city       String
+  ownerPhone String   @map("owner_phone")
+  isDemo     Boolean  @default(true) @map("is_demo")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("fmcg_tenants")
+}
+
+model FmcgSetting {
+  tenantId               String   @id @map("tenant_id")
+  timeScale              Int      @default(60) @map("time_scale")
+  demoSpeedEnabled       Boolean  @default(true) @map("demo_speed_enabled")
+  workingHours           Json     @map("working_hours")
+  quietHours             Json     @map("quiet_hours")
+  killSwitch             Boolean  @default(false) @map("kill_switch")
+  ownerPhone             String   @map("owner_phone")
+  businessName           String   @map("business_name")
+  niche                  String   @default("FMCG Distributor")
+  city                   String
+  botTone                String   @default("polite") @map("bot_tone")
+  botLanguage            String   @default("hinglish") @map("bot_language")
+  upiId                  String   @map("upi_id")
+  approvalTimeoutMinutes Int      @default(10) @map("approval_timeout_minutes")
+  isDemo                 Boolean  @default(true) @map("is_demo")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  @@map("fmcg_settings")
+}
+
+model FmcgItem {
+  id        String   @id
+  tenantId  String   @map("tenant_id")
+  name      String
+  sku       String
+  unit      String
+  rate      Decimal  @db.Decimal(10, 2)
+  mrp       Decimal  @db.Decimal(10, 2)
+  gstPct    Decimal  @map("gst_pct") @db.Decimal(5, 2)
+  stockQty  Int      @map("stock_qty")
+  category  String
+  brand     String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, category])
+  @@map("fmcg_items")
+}
+
+model FmcgCustomer {
+  id                String   @id
+  tenantId          String   @map("tenant_id")
+  name              String
+  storeName         String   @map("store_name")
+  phone             String
+  type              String   @default("customer")
+  creditLimit       Decimal  @default(0) @map("credit_limit") @db.Decimal(12, 2)
+  outstandingAmount Decimal  @default(0) @map("outstanding_amount") @db.Decimal(12, 2)
+  birthday          String?
+  optedOut          Boolean  @default(false) @map("opted_out")
+  tags              Json?
+  consentGiven      Boolean  @default(true) @map("consent_given")
+  isProspect        Boolean  @default(false) @map("is_prospect")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId, phone])
+  @@map("fmcg_customers")
+}
+
+model FmcgCustomerRate {
+  id         String   @id
+  tenantId   String   @map("tenant_id")
+  customerId String   @map("customer_id")
+  itemId     String   @map("item_id")
+  customRate Decimal  @map("custom_rate") @db.Decimal(10, 2)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, customerId, itemId])
+  @@map("fmcg_customer_rates")
+}
+
+model FmcgOrder {
+  id                  String    @id
+  tenantId            String    @map("tenant_id")
+  orderNumber         String    @map("order_number")
+  customerId          String    @map("customer_id")
+  customerName        String    @map("customer_name")
+  customerPhone       String    @map("customer_phone")
+  customerStore       String?   @map("customer_store")
+  status              String    @default("pending_owner_approval")
+  paymentType         String    @default("credit") @map("payment_type")
+  subtotal            Decimal   @db.Decimal(12, 2)
+  taxAmount           Decimal   @map("tax_amount") @db.Decimal(12, 2)
+  totalAmount         Decimal   @map("total_amount") @db.Decimal(12, 2)
+  creditLimitExceeded Boolean   @default(false) @map("credit_limit_exceeded")
+  notes               String?
+  approvedBy          String?   @map("approved_by")
+  approvedAt          DateTime? @map("approved_at")
+  rejectedReason      String?   @map("rejected_reason")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId, status])
+  @@map("fmcg_orders")
+}
+
+model FmcgOrderItem {
+  id             String  @id
+  orderId        String  @map("order_id")
+  itemId         String  @map("item_id")
+  itemName       String  @map("item_name")
+  sku            String
+  unit           String
+  quantity       Int
+  rateSnapshot   Decimal @map("rate_snapshot") @db.Decimal(10, 2)
+  gstPctSnapshot Decimal @map("gst_pct_snapshot") @db.Decimal(5, 2)
+  lineTotal      Decimal @map("line_total") @db.Decimal(12, 2)
+
+  @@index([orderId])
+  @@map("fmcg_order_items")
+}
+
+model FmcgReceivable {
+  id              String    @id
+  tenantId        String    @map("tenant_id")
+  customerId      String    @map("customer_id")
+  customerName    String    @map("customer_name")
+  customerPhone   String    @map("customer_phone")
+  customerStore   String?   @map("customer_store")
+  orderId         String?   @map("order_id")
+  invoiceNo       String    @map("invoice_no")
+  amount          Decimal   @db.Decimal(12, 2)
+  paidAmount      Decimal   @default(0) @map("paid_amount") @db.Decimal(12, 2)
+  remainingAmount Decimal   @map("remaining_amount") @db.Decimal(12, 2)
+  dueDate         String    @map("due_date")
+  promiseAt       DateTime? @map("promise_at")
+  status          String    @default("open")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, status])
+  @@map("fmcg_receivables")
+}
+
+model FmcgPayment {
+  id           String   @id
+  tenantId     String   @map("tenant_id")
+  receivableId String   @map("receivable_id")
+  customerId   String   @map("customer_id")
+  amount       Decimal  @db.Decimal(12, 2)
+  method       String   @default("UPI")
+  reference    String
+  notes        String?
+  paidAt       DateTime @default(now()) @map("paid_at")
+
+  @@index([tenantId, receivableId])
+  @@map("fmcg_payments")
+}
+
+model FmcgConversation {
+  id            String   @id
+  tenantId      String   @map("tenant_id")
+  customerId    String   @map("customer_id")
+  customerName  String   @map("customer_name")
+  customerPhone String   @map("customer_phone")
+  channel       String   @default("whatsapp")
+  status        String   @default("bot")
+  assignedTo    String?  @map("assigned_to")
+  lastMessage   String?  @map("last_message")
+  lastMessageAt DateTime @default(now()) @map("last_message_at")
+  unreadCount   Int      @default(0) @map("unread_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId, customerId])
+  @@map("fmcg_conversations")
+}
+
+model FmcgMessage {
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  conversationId String   @map("conversation_id")
+  direction      String
+  type           String   @default("text")
+  body           String
+  isSimulated    Boolean  @default(true) @map("is_simulated")
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, conversationId])
+  @@map("fmcg_messages")
+}
+
+model FmcgMissedCall {
+  id           String   @id
+  tenantId     String   @map("tenant_id")
+  phone        String
+  customerId   String?  @map("customer_id")
+  customerName String?  @map("customer_name")
+  calledAt     DateTime @default(now()) @map("called_at")
+  messageSent  Boolean  @default(false) @map("message_sent")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, phone])
+  @@map("fmcg_missed_calls")
+}
+
+model FmcgCallLog {
+  id              String    @id
+  tenantId        String    @map("tenant_id")
+  customerId      String?   @map("customer_id")
+  customerName    String?   @map("customer_name")
+  phone           String
+  direction       String    @default("outbound")
+  durationSeconds Int       @default(0) @map("duration_seconds")
+  outcome         String    @default("completed")
+  transcript      String
+  summary         String
+  promiseAt       DateTime? @map("promise_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, customerId])
+  @@map("fmcg_call_logs")
+}
+
+model FmcgJob {
+  id             String    @id
+  tenantId       String    @map("tenant_id")
+  customerId     String?   @map("customer_id")
+  customerName   String?   @map("customer_name")
+  customerPhone  String?   @map("customer_phone")
+  ruleId         String?   @map("rule_id")
+  action         String
+  runAt          DateTime  @map("run_at")
+  status         String    @default("pending")
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3) @map("max_attempts")
+  idempotencyKey String    @map("idempotency_key")
+  stopReason     String?   @map("stop_reason")
+  payload        Json?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, status, runAt])
+  @@index([idempotencyKey])
+  @@map("fmcg_jobs")
+}
+
+model FmcgRule {
+  id            String   @id
+  tenantId      String   @map("tenant_id")
+  name          String
+  triggerType   String   @map("trigger_type")
+  actionType    String   @map("action_type")
+  actionParams  Json?    @map("action_params")
+  stopCondition String   @map("stop_condition")
+  description   String
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId])
+  @@map("fmcg_rules")
+}
+
+model FmcgKbEntry {
+  id        String   @id
+  tenantId  String   @map("tenant_id")
+  question  String
+  answer    String
+  category  String   @default("General")
+  tags      Json?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId, isActive])
+  @@map("fmcg_kb_entries")
+}
+
+model FmcgAuditLog {
+  id         String   @id
+  tenantId   String   @map("tenant_id")
+  actor      String
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, createdAt])
+  @@map("fmcg_audit_logs")
+}
+
+model FmcgIdempotencyKey {
+  id              String   @id
+  tenantId        String   @map("tenant_id")
+  key             String
+  responsePayload Json?    @map("response_payload")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([tenantId, key])
+  @@map("fmcg_idempotency_keys")
+}
+
+model FmcgMembership {
+  id        String   @id
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  role      String   @default("BUSINESS_OWNER")
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+  @@map("fmcg_memberships")
 }

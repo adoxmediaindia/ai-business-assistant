@@ -60,3 +60,15 @@ Thumbs.db
 # Prisma generated client (if output to custom path outside node_modules)
 # *.sqlite
 # *.sqlite-journal
+
+# SQLite database files and journals
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+apps/api/data/*.db*
+apps/api/data/*.sqlite*
