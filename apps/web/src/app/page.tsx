@@ -157,7 +157,8 @@ export default function MasterDashboardPage() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const getApiUrl = () => process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+  const getApiUrl = () =>
+    (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').trim().replace(/\/+$/, '');
 
   const authFetch = useCallback(
     async (path: string, options: RequestInit = {}) => {

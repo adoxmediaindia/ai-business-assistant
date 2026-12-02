@@ -73,7 +73,7 @@ You can run the API backend in one of two modes depending on your hosting budget
 | `DEMO_MODE` | `true` | Enables direct demo login routes |
 | `DEMO_ACCESS_PIN` | `2026` *(or your PIN)* | Secures demo persona login from unauthorized public access |
 | `JWT_SECRET` | *(Random 32+ char string)* | Signs session and bearer authentication tokens |
-| `CORS_ORIGIN` | `https://<your-web-app>.vercel.app` | Allows cross-domain requests from your Vercel frontend |
+| `CORS_ORIGIN` | `https://<domain-1>.vercel.app,https://<domain-2>.vercel.app` | Comma-separated exact Vercel frontend origins (no wildcards `*`) |
 
 5. Click **Create Web Service**.
 6. Once deployed, note your service URL (e.g. `https://ai-business-assistant-api-xxxx.onrender.com`).
@@ -115,8 +115,8 @@ You can run the API backend in one of two modes depending on your hosting budget
 ## Phase 3: Final Cross-Origin Linkage
 
 1. Return to the **Render Dashboard** → Your Web Service → **Environment**.
-2. Update `CORS_ORIGIN` to match your exact Vercel URL:
+2. Update `CORS_ORIGIN` to match all exact Vercel production origins (comma-separated, no trailing slash or wildcard):
    ```env
-   CORS_ORIGIN=https://ai-business-assistant-xxxx.vercel.app
+   CORS_ORIGIN=https://ai-business-assistant-5kz7-adoxmediaindias-projects.vercel.app,https://ai-business-assistant-5kz7.vercel.app
    ```
 3. Render will automatically apply the changes and restart the service.

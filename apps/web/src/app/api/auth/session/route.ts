@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { getBackendApiUrl, readJsonSafe } from '@/lib/csrf';
 
 export async function GET(req: NextRequest) {
   try {
@@ -19,8 +20,7 @@ export async function GET(req: NextRequest) {
 
     const requestedTenantId =
       req.headers.get('x-tenant-id') || cookieStore.get('ai_active_tenant_id')?.value;
-    const apiUrl =
-      process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const apiUrl = getBackendApiUrl();
 
     const headers: Record<string, string> = {
       Authorization: `Bearer ${sessionCookie.value}`,
@@ -47,16 +47,17 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const json = await res.json();
+    const json = await readJsonSafe(res);
     const response = NextResponse.json({
       success: true,
-      data: json.data,
+      data: json?.data ?? null,
     });
 
-    if (json.data?.activeTenant?.id) {
+    if (json?.data?.activeTenant?.id) {
       response.cookies.set('ai_active_tenant_id', json.data.activeTenant.id, {
         path: '/',
         httpOnly: false,
+        secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
         maxAge: 365 * 24 * 60 * 60,
       });

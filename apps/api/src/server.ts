@@ -3,8 +3,9 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
+import { validateOriginHeader } from '@ai-assistant/shared';
 import { env } from './config/env.js';
-import { csrfProtection } from './middleware/csrf.js';
+import { csrfProtection, getConfiguredCorsOrigins } from './middleware/csrf.js';
 import { optionalTenantContextMiddleware } from './middleware/tenantContext.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiRouter } from './routes/index.js';
@@ -18,14 +19,19 @@ export function createServer(): Express {
   // Cookie Parsing (for HttpOnly session cookies)
   app.use(cookieParser());
 
-  // CORS Configuration (supports single origin or comma-delimited origins for Vercel/Render)
-  const corsOrigins = env.CORS_ORIGIN.includes(',')
-    ? env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
-    : env.CORS_ORIGIN;
+  // CORS Configuration (consistent origin parsing with CSRF middleware; no wildcards)
+  const allowedCorsOrigins = getConfiguredCorsOrigins();
 
   app.use(
     cors({
-      origin: corsOrigins,
+      origin: (requestOrigin, callback) => {
+        // Same-origin / server-to-server requests (e.g., health checks) have no Origin header
+        if (!requestOrigin) {
+          return callback(null, true);
+        }
+        const validation = validateOriginHeader(requestOrigin, allowedCorsOrigins);
+        return callback(null, validation.valid);
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: [

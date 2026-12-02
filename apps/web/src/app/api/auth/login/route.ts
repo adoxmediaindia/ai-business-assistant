@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { validateCsrfOrigin } from '@/lib/csrf';
+import {
+  buildProxyHeaders,
+  getBackendApiUrl,
+  readJsonSafe,
+  validateCsrfOrigin,
+} from '@/lib/csrf';
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,6 +16,7 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           error: {
+            code: csrf.code || 'CSRF_FORBIDDEN_ORIGIN',
             message:
               csrf.message || 'Cross-Site Request Forgery violation: Untrusted or missing origin.',
           },
@@ -22,19 +28,18 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { email, password, tenantId } = body;
 
-    const apiUrl =
-      process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const apiUrl = getBackendApiUrl();
     const res = await fetch(`${apiUrl}/api/v1/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildProxyHeaders(csrf.origin, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ email, password, tenantId }),
     });
 
-    const data = await res.json();
+    const data = await readJsonSafe(res);
 
-    if (!res.ok || !data.success) {
+    if (!res.ok || !data?.success) {
       return NextResponse.json(
-        { success: false, error: data.error || { message: 'Authentication failed' } },
+        { success: false, error: data?.error || { message: 'Authentication failed' } },
         { status: res.status || 401 },
       );
     }

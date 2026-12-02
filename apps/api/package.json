@@ -11,6 +11,7 @@
     "start": "node dist/index.js",
     "check-types": "tsc --noEmit",
     "test:security": "tsx src/test/security-suite.ts",
+    "test:csrf": "tsx src/test/csrf-origin.test.ts",
     "test:auth": "tsx src/test/auth-flow.test.ts",
     "test:domain": "tsx src/test/fmcg-demo-flow.test.ts",
     "test:persistence": "tsx src/test/persistence-restart.test.ts",

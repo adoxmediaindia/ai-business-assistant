@@ -1,5 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
-import { ApiErrorResponse, validateOriginHeader } from '@ai-assistant/shared';
+import {
+  ApiErrorResponse,
+  normalizeOrigin,
+  parseAllowedOrigins,
+  validateOriginHeader,
+} from '@ai-assistant/shared';
 import { env } from '../config/env.js';
 
 function sendCsrfError(res: Response, statusCode: number, code: string, message: string): void {
@@ -40,32 +45,30 @@ function sendCsrfError(res: Response, statusCode: number, code: string, message:
  */
 
 /**
+ * Parses configured CORS_ORIGIN entries into normalized origins (no wildcards).
+ * Used identically by Express CORS middleware and CSRF middleware.
+ */
+export function getConfiguredCorsOrigins(): Set<string> {
+  return parseAllowedOrigins(env.CORS_ORIGIN);
+}
+
+/**
  * Resolves the set of normalized trusted origins from configuration.
  * SEC-AUD-02: Never trusts incoming Host or X-Forwarded-Host headers.
  */
 export function getTrustedOrigins(): Set<string> {
-  const trusted = new Set<string>();
+  const trusted = getConfiguredCorsOrigins();
 
-  // 1. Process CORS_ORIGIN (supports comma-delimited strings)
-  const origins = env.CORS_ORIGIN.split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const originStr of origins) {
-    try {
-      const parsed = new URL(originStr);
-      trusted.add(parsed.origin.toLowerCase());
-    } catch {
-      // Ignore unparseable entries in config
-    }
-  }
-
-  // 2. Add local API host origins if configured (for legitimate same-host API browser calls)
+  // Add local API host origins if configured (for legitimate same-host API browser calls)
   if (env.PORT) {
     trusted.add(`http://localhost:${env.PORT}`.toLowerCase());
     trusted.add(`http://127.0.0.1:${env.PORT}`.toLowerCase());
   }
   if (env.API_HOST && env.API_HOST !== '0.0.0.0' && env.PORT) {
-    trusted.add(`http://${env.API_HOST}:${env.PORT}`.toLowerCase());
+    const apiOrigin = normalizeOrigin(`http://${env.API_HOST}:${env.PORT}`);
+    if (apiOrigin) {
+      trusted.add(apiOrigin);
+    }
   }
 
   return trusted;
